@@ -85,7 +85,15 @@ export default class LokasiRepository {
       if (args.name && args.name.trim() !== "") {
         options.where[Op.and].push({
           name: {
-            [Op.like]: `%${args.name.trim()}%`,
+            [Op.iLike]: `%${args.name.trim()}%`,
+          },
+        });
+      }
+
+      if (args.filter_kelas && args.filter_kelas.trim() !== "") {
+        options.where[Op.and].push({
+          class_name: {
+            [Op.iLike]: `%${args.filter_kelas.trim()}%`,
           },
         });
       }
@@ -132,7 +140,7 @@ export default class LokasiRepository {
 
           let statusOperasional = "Tersedia";
 
-          if (totalBed > 0 && usedBed === totalBed) {
+          if (totalBed >= 0 && usedBed === totalBed) {
             statusOperasional = "Penuh";
           }
           

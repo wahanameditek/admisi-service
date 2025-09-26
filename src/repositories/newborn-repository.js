@@ -2,16 +2,30 @@ import sequelizeInstace from "../configurations/sequelize-instance.js";
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {convertSnakeToCamel} from "../helper/utility.js";
-import {Op} from "sequelize";
+import {Op, where} from "sequelize";
 import sequelizeInstance from "../configurations/sequelize-instance.js";
 import {
     NewBornModel,
-    BirthDetailModel
+    BirthDetailModel,
+    PatientModel
 } from "@adameds/model-sdk/admisi";
 import {
     AddressModel
 } from "@adameds/model-sdk/setting";
 import Pagination from "../helper/pagination.js";
+import { LogPelayananModel } from "@adameds/model-sdk/pelayanan";
+import { newBornFilter } from "./filters/report-filter.js";
+import { newBornInclude } from "./include/report-include.js";
+
+BirthDetailModel.hasOne(PatientModel, {
+    foreignKey: "birth_detail_uuid",
+    as: "patient",
+});
+
+PatientModel.hasOne(LogPelayananModel, {
+    foreignKey: "patient_uuid",
+    as: "log_pelayanan",
+});
 
 export default class newBornRepository {
     static async upsertNewBorn(data, transaction = null) {
@@ -50,35 +64,13 @@ export default class newBornRepository {
     static async getReportNewBorn(args) {
         const {faskesUuid} = Context.get(CTX_AUTHOR);
         try {
-            const filter = {
-                faskesUuid,
-                deletedAt: null,
-                [Op.or]: [
-                    {noRmBaby: {[Op.like]: `%${args.q}%`}},
-                    {nameBaby: {[Op.like]: `%${args.q}%`}},
-                    sequelizeInstance.where(
-                        sequelizeInstance.col('address.full_address'),
-                        {[Op.iLike]: `%${args.q || ''}%`}
-                    ),
-                ]
-            }
+            const filter = newBornFilter({faskesUuid, args, options: {}});
 
             const options = {
-                include: [
-                    {
-                        model: AddressModel,
-                        as: 'address',
-                        attributes: []
-                    },
-                    {
-                        model: BirthDetailModel,
-                        as: 'birth_detail',
-                        attributes: ["birth_place", "birth_date"]
-                    }
-                ],
+                include: newBornInclude,
                 attributes: [
-                    "identifier_mom", "name_mom", "name_baby", "no_rm_baby", "birth_time_baby", "gender_baby", "multiple_birth", "tanggal_daftar"
-                ]
+                    "uuid", "identifier_mom", "name_mom", "name_baby", "no_rm_baby", "birth_time_baby", "gender_baby", "multiple_birth", "tanggal_daftar"
+                ],
             }
 
             return await Pagination.init(

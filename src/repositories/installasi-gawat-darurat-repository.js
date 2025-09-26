@@ -36,19 +36,19 @@ export default class InstallasiGawatDaruratRepository {
     static async registIGD(data) {
         const { faskesUuid } = Context.get(CTX_AUTHOR);
         data = convertSnakeToCamel(data);
-        const transaction = await sequelizeInstance.transaction();
-        console.log(data);
         try {
+            const create = await sequelizeInstance.transaction(async (transaction) => {
             if(data.isNewborn){
                 const mom = await PatientRepository.getOnePatientBy('no_identity', data.patientData.no_identity);
-                if (!mom) throw new NotfoundException("Identity Mom not found! please regist the mother first");
+                if (!mom) throw new NotfoundException("Identitas Ibu tidak ditemukan! Pastikan Ibu sudah terdaftar sebagai pasien");
                 data.patientData.isNewBorn = true;
             }
+
             const patient = await PatientRepository.registPatient(data.patientData, transaction);
             if (!patient) throw new Error("Failed to process patient data");
 
             const practitioner = await PractitionerRepository.getPractitionerBy('uuid', data.practitionerUuid);
-            if (!practitioner) throw new NotfoundException('Practitioner not found');
+            if (!practitioner) throw new NotfoundException('Data dokter tidak ditemukan');
 
             const commonIgdData = {
                 faskesUuid,
@@ -73,9 +73,9 @@ export default class InstallasiGawatDaruratRepository {
             if (data.withoutIdentity) {
                 additionalData = {withoutIdentity: true};
             } else if (data.isNewborn) {
-                additionalData = {newborn: true};
+                additionalData = {newborn: true, multipleBirth: data.patientData.multiple_birth};
             }
-
+            
             const resultIgd = await InstalasiGawatDaruratModel.create({...commonIgdData, ...additionalData}, {transaction});
 
             if (data.paymentMethod === 'ASURANSI') {
@@ -88,9 +88,7 @@ export default class InstallasiGawatDaruratRepository {
                     admissionType: 2
                 },transaction)
             }
-
-            await transaction.commit();
-
+            
             if (data.isNewborn) {
                 await newBornRepository.upsertNewBorn({
                     identifier_mom: patient.identity,
@@ -98,11 +96,11 @@ export default class InstallasiGawatDaruratRepository {
                     name_baby: patient.name,
                     no_rm_baby: patient.noRm,
                     birth_detail_uuid: patient.birthDetailUuid,
-                    birth_time_baby: moment(data.birthtime).format('HH:mm:ss'),
+                    birth_time_baby: data.patientData.birth_time,
                     gender_baby: patient.gender,
-                    multiple_birth: data.multipleBirth,
+                    multiple_birth: resultIgd.multipleBirth,
                     address_uuid: patient.address.uuid,
-                    tanggal_daftar: moment().unix(),
+                    tanggal_daftar: moment().format('YYYY-MM-DD'),
                     status: true,
                 }, transaction);
             }
@@ -118,10 +116,13 @@ export default class InstallasiGawatDaruratRepository {
                 payment_method: resultIgd.paymentMethod
             })
 
-            return await this.getDetail(resultIgd.uuid);
+                return resultIgd.uuid;
+            });
+
+            return await this.getDetail(create);
+            
         } catch (e) {
             console.log("Error regist IGD", e);
-            await transaction.rollback();
             throw e;
         }
     }
@@ -132,7 +133,7 @@ export default class InstallasiGawatDaruratRepository {
         const { faskesUuid } = Context.get(CTX_AUTHOR);
 
         try {
-            return await sequelizeInstance.transaction(async (transaction) => {
+            const update = await sequelizeInstance.transaction(async (transaction) => {
                 const igd = await InstalasiGawatDaruratModel.findOne({ where: { uuid }, transaction });
                 if (!igd) throw new NotfoundException("IGD not found");
 
@@ -152,16 +153,25 @@ export default class InstallasiGawatDaruratRepository {
                         transaction
                     });
                     if (!checkPatient) throw new NotfoundException("Patient not found");
+                    console.log("Data pasien:", data.patientData);
                     if (data.isNewborn) {
                         const mom = await PatientRepository.getOnePatientBy('no_identity', data.patientData.no_identity);
                         if (!mom) throw new NotfoundException("Identity Mom not found! please register the mother first");
                         data.patientData.isNewBorn = true;
                     }
+                    
                     patient = await PatientRepository.registPatient(data.patientData, transaction);
                     if (!patient) throw new Error("Failed to process patient data");
 
                     data.patientUuid = patient.uuid;
                 } else {
+
+                    if (data.isNewborn) {
+                        const mom = await PatientRepository.getOnePatientBy('no_identity', data.patientData.no_identity);
+                        if (!mom) throw new NotfoundException("Identity Mom not found! please register the mother first");
+                        data.patientData.isNewBorn = true;
+                    }
+                    
                     patient = await PatientRepository.registPatient({
                         patientUuid: igd.patientUuid,
                         ...data.patientData,
@@ -185,10 +195,12 @@ export default class InstallasiGawatDaruratRepository {
 
                 const additionalData = {
                     withoutIdentity: !!data.withoutIdentity,
-                    newborn: !!data.isNewborn
+                    newborn: !!data.isNewborn,
+                    multipleBirth: data.isNewborn ? data.patientData.multiple_birth : false
                 };
 
                 const resultIgd = await igd.update({ ...commonData, ...additionalData }, { transaction });
+
                 if (data.paymentMethod === 'ASURANSI') {
                     await InsuranceAdmissionRepository.AsuransiPelayanan({
                         patientUuid: resultIgd.patientUuid,
@@ -207,11 +219,11 @@ export default class InstallasiGawatDaruratRepository {
                         name_baby: patient.name,
                         no_rm_baby: patient.noRm,
                         birth_detail_uuid: patient.birthDetailUuid,
-                        birth_time_baby: moment(data.birthtime).format('HH:mm:ss'),
+                        birth_time_baby: data.patientData.birth_time,
                         gender_baby: patient.gender,
-                        multiple_birth: data.multipleBirth,
+                        multiple_birth: resultIgd.multipleBirth,
                         address_uuid: patient.address.uuid,
-                        tanggal_daftar: moment().unix(),
+                        tanggal_daftar: moment().format('YYYY-MM-DD'),
                         status: true,
                     }, transaction);
                 }
@@ -227,22 +239,22 @@ export default class InstallasiGawatDaruratRepository {
                     payment_method: resultIgd.paymentMethod
                 });
 
-                return await this.getDetail(resultIgd.uuid);
+                return resultIgd.uuid;
             });
+
+            return await this.getDetail(update);
+
         } catch (e) {
             console.error("Error updating IGD", e);
             throw e;
-
         }
     }
 
-
-
     static async getDetail(uuid) {
         try{
-            const {faskesUuid} = Context.get(CTX_AUTHOR);
+            const { faskesUuid } = Context.get(CTX_AUTHOR);
             const igd = await InstalasiGawatDaruratModel.findOne({
-                where: {uuid, faskesUuid},
+                where: { uuid, faskesUuid },
                 include: [
                     {
                         model: PatientModel,
@@ -266,6 +278,22 @@ export default class InstallasiGawatDaruratRepository {
                             }
                         ],
                         attributes: ["uuid", "no_rm", "title", "name", "identity", "no_identity", "gender", "phone", "religion", "language", "mother_name", "maritial_status", "status", 'is_new_born'],
+                    },
+                    {
+                        model: PractitionerModel,
+                        as: "practitioner",
+                        required: true,
+                        where: {deletedAt: {[Op.is]: null}},
+                        attributes: ["uuid"],
+                        include: [
+                            {
+                                model: PegawaiModel,
+                                as: "pegawai",
+                                required: true,
+                                where: {deletedAt: {[Op.is]: null}},
+                                attributes: ["first_title", "last_title", ["name","nama"]]
+                            }
+                        ]
                     }
                 ],
                 attributes: [
@@ -317,7 +345,10 @@ export default class InstallasiGawatDaruratRepository {
                     patient: igd.patient.get()
                 };
             }
-            return igd;
+            return {
+                ...igd.get(),
+                patient: igd.patient.get()
+            };
         }catch (e) {
             console.log("Error get detail IGD", e);
             throw e;
@@ -342,7 +373,8 @@ export default class InstallasiGawatDaruratRepository {
             statusIgd: {[Op.not]: 0},
             tanggalDaftar: {
                 [Op.between]: [args.start_date, args.end_date]
-            }
+            },
+            dischargeDate: {[Op.is]: null}
         }
 
         if (args.payment_method) filter.paymentMethod = args.payment_method;
@@ -423,24 +455,32 @@ export default class InstallasiGawatDaruratRepository {
     }
 
     static async cancelVisitIGD(data) {
-        const {faskesUuid} = Context.get(CTX_AUTHOR);
+        const user = Context.get(CTX_AUTHOR);
         data = convertSnakeToCamel(data);
         try {
             return sequelizeInstance.transaction(async (t) => {
                 const igd = await InstalasiGawatDaruratModel.findAll({
                     where: {
                         uuid: data.listUuid,
-                        faskesUuid,
+                        faskesUuid: user.faskesUuid,
                         statusIgd: {[Op.not]: 0}
-                    }
-                })
-                const isDischarged = igd.filter(item => item.statusIgd !== 1);
-                if (isDischarged.length > 0) throw new BadRequestException("IGD Tidak bisa di cancel karena sudah di pulangkan");
-                if (igd.length !== data.listUuid.length) throw new BadRequestException("IGD tidak ditemukan");
-                await InstalasiGawatDaruratModel.update({statusIgd: 0}, {
+                    },
+                    transaction: t
+                });
+                
+                const isDischarged = igd.filter(igd => igd.statusIgd >= 2);
+                if (isDischarged.length > 0) {
+                    throw new BadRequestException("IGD Tidak bisa di cancel karena sudah di pulangkan");
+                }
+
+                if (igd.length !== data.listUuid.length) {
+                    throw new BadRequestException("IGD tidak ditemukan");
+                }
+
+                await InstalasiGawatDaruratModel.update({statusIgd: 0, alasanBatal: data.cancelReason, petugas: user.username, deletedAt: moment().unix()}, {
                     where: {
                         uuid: data.listUuid,
-                        faskesUuid,
+                        faskesUuid: user.faskesUuid,
                         statusIgd: {[Op.not]: 0}
                     },
                     transaction: t
@@ -448,8 +488,9 @@ export default class InstallasiGawatDaruratRepository {
 
                 eventEmitter.emit(LOG_CANCLE_PELAYANAN_CHANNEL,{
                     list_no_pelayanan: igd.map(item => item.noPelayanan),
-                    cancel_reason: data.cancelReason
-                })
+                    cancel_reason: data.cancelReason,
+                    cancel_by: user.username
+                });
                 return igd;
             });
         } catch (e) {

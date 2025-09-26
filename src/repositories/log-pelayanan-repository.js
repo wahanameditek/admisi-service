@@ -3,13 +3,21 @@ import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { convertSnakeToCamel, getInfoInsurance } from "../helper/utility.js";
 import { Op } from "sequelize";
 import sequelizeInstance from "../configurations/sequelize-instance.js";
-import { LogPelayananModel } from "@adameds/model-sdk/pelayanan";
+import { InsuranceAdmissionModel, LogPelayananModel, RawatInapModel } from "@adameds/model-sdk/pelayanan";
 import { PatientModel, BirthDetailModel, InsuranceAccountModel, RoomMonitoringModel } from "@adameds/model-sdk/admisi";
 import { AddressModel } from "@adameds/model-sdk/setting";
 import { PractitionerModel, PegawaiModel, LokasiModel, KategoriRuanganModel } from "@adameds/model-sdk/datamaster";
 
 import Pagination from "../helper/pagination.js";
 import moment from "moment";
+import { cancelReportFilter, kunjunganReportFilter, statusKamarFilter } from "./filters/report-filter.js";
+import { cancelReportInclude, kunjunganReportInclude, statusKamarInclude } from "./include/report-include.js";
+
+RoomMonitoringModel.hasOne(RawatInapModel, {
+  foreignKey: "monitoring_room_uuid",
+  as: "rawat_inap",
+});
+
 
 export default class LogPelayananRepository {
   /**
@@ -45,15 +53,16 @@ export default class LogPelayananRepository {
   }
 
   static async cancelVisitLogPelayanan(data) {
-    const { faskesUuid, name } = Context.get(CTX_AUTHOR);
+    const { faskesUuid } = Context.get(CTX_AUTHOR);
     data = convertSnakeToCamel(data);
+    console.log("Cancel datas:", data);
     try {
-      return await LogPelayananModel.update(
+      const update = await LogPelayananModel.update(
         {
           status: false,
           cancelReason: data.cancelReason,
           cancelDate: moment().unix(),
-          cancelBy: name,
+          cancelBy: data.cancelBy,
         },
         {
           where: {
@@ -64,6 +73,9 @@ export default class LogPelayananRepository {
           },
         }
       );
+
+      console.log("Hasil update: ", update);
+      return update;
     } catch (error) {
       throw error;
     }
@@ -118,84 +130,12 @@ export default class LogPelayananRepository {
   static async getAllLogPelayanan(args) {
     const { faskesUuid } = Context.get(CTX_AUTHOR);
     try {
-      const filter = {
-        faskesUuid,
-        status: true,
-        [Op.or]: [
-          { noreg: { [Op.iLike]: `%${args.q || ""}%` } }, // Find by no_rm
-          sequelizeInstance.where(sequelizeInstance.fn("concat", sequelizeInstance.col("patient.title"), " ", sequelizeInstance.col("patient.name")), { [Op.iLike]: `%${args.q || ""}%` }), // Find by title and name
-          sequelizeInstance.where(sequelizeInstance.col("patient.address.full_address"), { [Op.iLike]: `%${args.q || ""}%` }), // Find by address
-          sequelizeInstance.where(sequelizeInstance.col("patient.no_rm"), { [Op.iLike]: `%${args.q || ""}%` }), // Find By Rm patient
-        ],
-        tglRegistrasi: {
-          [Op.between]: [args.start_date, args.end_date],
-        },
-      };
-
-      if (args.practitioner_uuid) filter.practitionerUuid = args.practitioner_uuid;
-      if (args.jenis_kunjungan) filter.jenisKunjungan = args.jenis_kunjungan;
+      
+      const filter = kunjunganReportFilter({ faskesUuid, args, options: {} });
 
       const options = {
-        include: [
-          {
-            model: PatientModel,
-            as: "patient",
-            required: true,
-            where: {
-              deletedAt: { [Op.is]: null },
-            },
-            include: [
-              {
-                model: AddressModel,
-                as: "address",
-                required: true,
-                where: {
-                  deletedAt: { [Op.is]: null },
-                },
-                attributes: ["prov", "city", "district", "rt", "rw", "full_address", "country", "village"],
-              },
-              {
-                model: BirthDetailModel,
-                as: "birth_detail",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["age_year", "age_month", "age_day", "birth_date"],
-              },
-              {
-                model: InsuranceAccountModel,
-                as: "insurance",
-                required: false,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["name", "account_number"],
-              },
-            ],
-            attributes: ["uuid", "title", "name", "identity", "no_identity", "phone", "gender", "no_rm"],
-          },
-          {
-            model: PractitionerModel,
-            as: "practitioner",
-            required: true,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["uuid"],
-            include: [
-              {
-                model: PegawaiModel,
-                as: "pegawai",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["first_title", "last_title", ["name", "nama"], "gender"],
-              },
-            ],
-          },
-          {
-            model: LokasiModel,
-            as: "lokasi",
-            required: false,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["name"],
-          },
-        ],
-        attributes: ["tgl_registrasi", "noreg", "no_pelayanan", "jenis_kunjungan", "patient_uuid"],
+        include: kunjunganReportInclude(args),
+        attributes: ["tgl_registrasi", "noreg", "no_pelayanan", "jenis_kunjungan", "patient_uuid", "discharge_date"],
       };
 
       const transform = {
@@ -206,6 +146,7 @@ export default class LogPelayananRepository {
         polyclinic: (row) => (row.lokasi ? row.lokasi.get().name : "-"),
         lokasi: (row) => undefined,
       };
+
       return await Pagination.init(LogPelayananModel, args, filter, options, transform);
     } catch (error) {
       console.log("Error on LogPelayananRepository");
@@ -216,75 +157,11 @@ export default class LogPelayananRepository {
   static async getAllCancelVisitLogPelayanan(args) {
     const { faskesUuid } = Context.get(CTX_AUTHOR);
     try {
-      const filter = {
-        faskesUuid,
-        status: false,
-        [Op.or]: [
-          { noreg: { [Op.iLike]: `%${args.q || ""}%` } }, // Find by no_rm
-          sequelizeInstance.where(sequelizeInstance.fn("concat", sequelizeInstance.col("patient.title"), " ", sequelizeInstance.col("patient.name")), { [Op.iLike]: `%${args.q || ""}%` }), // Find by title and name
-          sequelizeInstance.where(sequelizeInstance.col("patient.address.full_address"), { [Op.iLike]: `%${args.q || ""}%` }), // Find by address
-          sequelizeInstance.where(sequelizeInstance.col("patient.no_rm"), { [Op.iLike]: `%${args.q || ""}%` }), // Find By Rm patient
-        ],
-        tglRegistrasi: {
-          [Op.between]: [args.start_date, args.end_date],
-        },
-      };
-      if (args.jenis_kunjungan) filter.jenisKunjungan = args.jenis_kunjungan;
-      if (args.dpjp) filter.practitionerUuid = args.dpjp;
-      if (args.lokasi) filter.lokasiUuid = args.lokasi;
+
+      const filter = cancelReportFilter({ faskesUuid, args, options: {} });
+      
       const options = {
-        include: [
-          {
-            model: PatientModel,
-            as: "patient",
-            required: true,
-            where: {
-              deletedAt: { [Op.is]: null },
-            },
-            include: [
-              {
-                model: AddressModel,
-                as: "address",
-                required: true,
-                where: {
-                  deletedAt: { [Op.is]: null },
-                },
-                attributes: ["prov", "city", "district", "rt", "rw", "full_address", "country", "village"],
-              },
-              {
-                model: BirthDetailModel,
-                as: "birth_detail",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["age_year", "age_month", "age_day"],
-              },
-            ],
-            attributes: ["uuid", "title", "name", "identity", "no_identity", "phone", "no_rm"],
-          },
-          {
-            model: PractitionerModel,
-            as: "practitioner",
-            required: true,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["uuid"],
-            include: [
-              {
-                model: PegawaiModel,
-                as: "pegawai",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["first_title", "last_title", ["name", "nama"], "gender"],
-              },
-            ],
-          },
-          {
-            model: LokasiModel,
-            as: "lokasi",
-            required: false,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["name"],
-          },
-        ],
+        include: cancelReportInclude,
         attributes: ["tgl_registrasi", "noreg", "no_pelayanan", "jenis_kunjungan", "patient_uuid", "lokasi_uuid", "cancel_reason", "cancel_date", "cancel_by"],
       };
 
@@ -303,127 +180,16 @@ export default class LogPelayananRepository {
     }
   }
 
-  static async getAllLogPenjamin(args) {
-    const { faskesUuid } = Context.get(CTX_AUTHOR);
-    try {
-      const filter = {
-        faskesUuid,
-        status: true,
-        [Op.or]: [
-          { noreg: { [Op.iLike]: `%${args.q || ""}%` } }, // Find by no_rm
-          sequelizeInstance.where(sequelizeInstance.fn("concat", sequelizeInstance.col("patient.title"), " ", sequelizeInstance.col("patient.name")), { [Op.iLike]: `%${args.q || ""}%` }), // Find by title and name
-          sequelizeInstance.where(sequelizeInstance.col("patient.address.full_address"), { [Op.iLike]: `%${args.q || ""}%` }), // Find by address
-          sequelizeInstance.where(sequelizeInstance.col("patient.no_rm"), { [Op.iLike]: `%${args.q || ""}%` }), // Find By Rm patient
-        ],
-        tglRegistrasi: {
-          [Op.between]: [args.start_date, args.end_date],
-        },
-      };
+  static async getReportStatusKamar(args) {
+      const { faskesUuid } = Context.get(CTX_AUTHOR);
+      try {
 
-      if (args.jenis_kunjungan) filter.jenisKunjungan = args.jenis_kunjungan;
-      if (args.penjamin) filter.paymentMethod = args.penjamin;
-      if (args.practitioner_uuid) filter.practitionerUuid = args.practitioner_uuid;
-
-      const options = {
-        include: [
-          {
-            model: PatientModel,
-            as: "patient",
-            required: true,
-            where: {
-              deletedAt: { [Op.is]: null },
-            },
-            include: [
-              {
-                model: AddressModel,
-                as: "address",
-                required: true,
-                where: {
-                  deletedAt: { [Op.is]: null },
-                },
-                attributes: ["prov", "city", "district", "rt", "rw", "full_address", "country", "village"],
-              },
-              {
-                model: BirthDetailModel,
-                as: "birth_detail",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["age_year", "age_month", "age_day", "birth_date"],
-              },
-            ],
-            attributes: ["uuid", "title", "name", "identity", "no_identity", "phone", "gender", "no_rm"],
-          },
-          {
-            model: LokasiModel,
-            as: "lokasi",
-            required: false,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["name"],
-          },
-          {
-            model: PractitionerModel,
-            as: "practitioner",
-            required: true,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["uuid"],
-            include: [
-              {
-                model: PegawaiModel,
-                as: "pegawai",
-                required: true,
-                where: { deletedAt: { [Op.is]: null } },
-                attributes: ["first_title", "last_title", ["name", "nama"], "gender"],
-              },
-            ],
-          },
-        ],
-        attributes: ["tgl_registrasi", "noreg", "no_pelayanan", "jenis_kunjungan", "patient_uuid", "lokasi_uuid", "payment_method"],
-      };
-
-      const transform = {
-        practitioner: (row) => ({
-          uuid: undefined, // delete practitioner uuid
-          ...row.practitioner.pegawai.get(),
-        }),
-        no_penjamin: async (row) => (row.payment_method === 2 ? (await getInfoInsurance(row.jenis_kunjungan, row.noreg)).insurance : null),
-      };
-
-      return await Pagination.init(LogPelayananModel, args, filter, options, transform);
-    } catch (error) {
-      console.log("Error on LogPelayananRepository");
-      throw error;
-    }
-  }
-
-    static async getReportStatusKamar(args) {
-        const { faskesUuid } = Context.get(CTX_AUTHOR);
-        try {
-        const filter = {
-            faskesUuid,
-            deletedAt: { [Op.is]: null },
-        };
-        if (args.room) filter.room_uuid = args.room;
-
+        const filter = statusKamarFilter({ faskesUuid, args, options: {} });
+        
         const options = {
-        include: [
-        {
-            model: LokasiModel,
-            as: "room",
-            required: true,
-            where: { deletedAt: { [Op.is]: null } },
-            attributes: ["uuid", "name", "class_name"],
-            include: [
-            {
-                model: KategoriRuanganModel,
-                as: "kategori_ruangan",
-                required: false,
-                attributes: ["uuid", "name"],
-            },
-            ],
-        },
-        ],
+        include: statusKamarInclude,
         attributes: [
-            "room_uuid", 
+            "room_uuid",
             [sequelizeInstance.fn("COUNT", sequelizeInstance.col("RoomMonitoring.patient_uuid")), "jumlahPasien"]
         ],
         group: [
@@ -432,13 +198,13 @@ export default class LogPelayananRepository {
             "room.kategori_ruangan.name", 
             "room.uuid", 
             "room.name", 
-            "room.class_name"
+            "room.class_name",
         ],
         };
 
-        return await Pagination.initWithGroup(RoomMonitoringModel, args, filter, options);
-        } catch (error) {
-        throw error;
-        }
-    }
+      return await Pagination.initWithGroup(RoomMonitoringModel, args, filter, options);
+      } catch (error) {
+      throw error;
+      }
+  }
 }

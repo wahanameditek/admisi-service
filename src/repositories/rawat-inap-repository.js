@@ -39,122 +39,24 @@ import {
 } from "@adameds/model-sdk/datamaster";
 import Pagination from "../helper/pagination.js";
 import newBornRepository from "./newborn-repository.js";
+import rawatInapFilter from "./filters/rawat-inap-filter.js";
+import { rawatInapInclude } from "./include/rawat-inap-include.js";
+import { keperawatanInapFilter } from "./filters/report-filter.js";
+import { keperawatanInapInclude } from "./include/report-include.js";
 
 export default class RawatInapRepository {
     static async getAll(args) {
         const {faskesUuid} = Context.get(CTX_AUTHOR);
 
-        const filter = {
-            faskesUuid,
-            [Op.or]: [
-                {no_rm: {[Op.iLike]: `%${args.q || ''}%`}}, // Find by no_rm
-                sequelizeInstance.where(
-                    sequelizeInstance.fn('concat', sequelizeInstance.col('patient.title'), ' ', sequelizeInstance.col('patient.name')),
-                    {[Op.iLike]: `%${args.q || ''}%`}
-                ), // Find by title and name
-                sequelizeInstance.where(
-                    sequelizeInstance.col('patient.address.full_address'),
-                    {[Op.iLike]: `%${args.q || ''}%`}
-                ) // Find by address
-            ],
-            status_ri: {[Op.not]: 0},
-            tanggalDaftar: {
-                [Op.between]: [args.start_date, args.end_date]
-            }
-        }
+        const filter = rawatInapFilter({
+            faskesUuid, 
+            args, 
+            options: {} 
+        });
 
-        if (args.payment_method) filter.paymentMethod = args.payment_method;
-        if (args.dpjp) filter.practitionerUuid = args.dpjp;
-        if (args.room) {
-            const roomArray = args.room.split(',').map(item => item.trim());
-            filter[Op.and] = {
-                [Op.or]: roomArray.map(room =>
-                    sequelizeInstance.where(
-                        sequelizeInstance.col('monitoring_room.room.name'),
-                        { [Op.iLike]: `%${room}%` }
-                    )
-                )
-            };
-        }
         const options = {
-          include: [
-            {
-              model: PatientModel,
-              as: "patient",
-              required: true,
-              where: {
-                deletedAt: { [Op.is]: null },
-              },
-              include: [
-                {
-                  model: AddressModel,
-                  as: "address",
-                  required: true,
-                  where: {
-                    deletedAt: { [Op.is]: null },
-                  },
-                  attributes: ["prov", "city", "district", "rt", "rw", "full_address", "country", "village"],
-                },
-              ],
-              attributes: ["uuid", "title", "name", "identity", "no_identity", "phone", "gender", "is_new_born"],
-            },
-            {
-              model: BirthDetailModel,
-              as: "birth_detail",
-              required: true,
-              where: { deletedAt: { [Op.is]: null } },
-              attributes: ["age_year", "age_month", "age_day"],
-            },
-            {
-              model: PractitionerModel,
-              as: "practitioner",
-              required: true,
-              where: { deletedAt: { [Op.is]: null } },
-              attributes: ["uuid"],
-              include: [
-                {
-                  model: PegawaiModel,
-                  as: "pegawai",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  attributes: ["first_title", "last_title", ["name", "nama"], "gender"],
-                },
-              ],
-            },
-            {
-              model: RoomMonitoringModel,
-              as: "monitoring_room",
-              required: true,
-              where: { deletedAt: { [Op.is]: null } },
-              attributes: ["uuid", "room_uuid", "no_bed"],
-              include: [
-                {
-                  model: LokasiModel,
-                  as: "bed_lokasi",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  attributes: ["uuid", "code", "name", "class_code", "class_name"],
-                },
-                {
-                  model: LokasiModel,
-                  as: "room",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  attributes: ["uuid", "code", "name", "class_code", "class_name"],
-                  include: [
-                    {
-                      model: KategoriRuanganModel,
-                      as: "kategori_ruangan",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["uuid", "code", "name"],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-          attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan"],
+            include: rawatInapInclude,
+            attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan"],
         };
 
         const transform = {
@@ -189,7 +91,6 @@ export default class RawatInapRepository {
 
             const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
 
-            console.log("Bed Data:", bedData);
             const monitoring = await MonitoringRoomRepository.registPatientToBed(bedData.dataValues.uuid, patient.uuid, transaction);
 
             const registRI = await RawatInapModel.create({
@@ -214,6 +115,7 @@ export default class RawatInapRepository {
                 statusRi: 3,
                 encounter: "RI",
                 practitionerUuid: practitioner.uuid,
+                tanggalDirawat: moment().unix()
             }, {
                 transaction: transaction,
                 returning: true
@@ -236,11 +138,11 @@ export default class RawatInapRepository {
                 name_baby: patient.name,
                 no_rm_baby: patient.noRm,
                 birth_detail_uuid: patient.birthDetailUuid,
-                birth_time_baby: moment(data.birthtime).format('HH:mm:ss'),
+                birth_time_baby: data.patientData.birth_time,
                 gender_baby: patient.gender,
                 multiple_birth: data.multipleBirth,
                 address_uuid: patient.address.uuid,
-                tanggal_daftar: moment().unix(),
+                tanggal_daftar: moment().format("YYYY-MM-DD"),
                 status: true,
             }, transaction);
 
@@ -272,7 +174,7 @@ export default class RawatInapRepository {
         try {
             const {faskesUuid} = Context.get(CTX_AUTHOR);
             data = convertSnakeToCamel(data);
-            console.log("Update Rawat Inap Data:", data);
+
             const rawatInap = await RawatInapModel.findOne({
                 where: {
                     uuid: uuid,
@@ -282,15 +184,18 @@ export default class RawatInapRepository {
                 transaction
             });
             if (!rawatInap) throw new NotfoundException("Rawat Inap tidak ditemukan");
+
             const patient = await PatientRepository.getOnePatientBy('uuid', rawatInap.patientUuid);
             if (!patient) throw new NotfoundException("Patient tidak ditemukan");
 
             const practitioner = await PractitionerRepository.getPractitionerBy('uuid', data.practitionerUuid);
             if (!practitioner) throw new NotfoundException("Dokter tidak ditemukan");
+
             data.patientData.patient_uuid = rawatInap.dataValues.patientUuid;
             data.patientData.is_new_born = patient.isNewBorn || false;
             const updatedPatient = await PatientRepository.registPatient(data.patientData, transaction);
             if (!updatedPatient) throw new Error("Gagal memperbarui pasien");
+
             if (data.monitoringRoomUuid && rawatInap.statusRi === 1) {
                 const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
                 await MonitoringRoomRepository.registPatientToBed(bedData.dataValues.uuid, updatedPatient.uuid, transaction);
@@ -299,7 +204,7 @@ export default class RawatInapRepository {
                     admissionUuid: rawatInap.uuid,
                     monitoringRuanganUuid: rawatInap.monitoringRoomUuid,
                 });
-            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi !== 1) {
+            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi !== 2) {
                 throw new DuplicateException("Tidak dapat memperbarui tempat tidur, status Rawat Inap sedang diproses");
             }
 
@@ -337,6 +242,22 @@ export default class RawatInapRepository {
                 }, transaction)
             }
 
+            await newBornRepository.upsertNewBorn(
+              {
+                identifier_mom: patient.identity,
+                name_mom: patient.motherName,
+                name_baby: patient.name,
+                no_rm_baby: patient.noRm,
+                birth_detail_uuid: patient.birthDetailUuid,
+                birth_time_baby: data.patientData.birth_time,
+                gender_baby: patient.gender,
+                multiple_birth: data.multipleBirth,
+                address_uuid: updatedPatient.address.uuid,
+                status: true,
+              },
+              transaction
+            );
+
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: rawatInap.tanggalDaftar,
                 noreg: rawatInap.noReg,
@@ -358,93 +279,110 @@ export default class RawatInapRepository {
     }
 
     static async getDetail(uuid) {
-        console.log("Get Detail Rawat Inap", uuid);
         const {faskesUuid} = Context.get(CTX_AUTHOR);
         try {
             const rawatInap = await RawatInapModel.findOne({
-              where: {
-                uuid: uuid,
-                faskesUuid,
-                deletedAt: null,
-              },
-              include: [
+            where: {
+            uuid: uuid,
+            faskesUuid,
+            deletedAt: null,
+            },
+            include: [
+            {
+                model: PatientModel,
+                as: "patient",
+                required: false,
+                where: { deletedAt: { [Op.is]: null } },
+                include: [
                 {
-                  model: PatientModel,
-                  as: "patient",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  include: [
-                    {
-                      model: AddressModel,
-                      as: "address",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["uuid", "full_address", "prov", "city", "district", "rt", "rw", "village", "country", "postal_code"],
-                    },
-                    {
-                      model: BirthDetailModel,
-                      as: "birth_detail",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["birth_place", "birth_date", "age_year", "age_month", "age_day"],
-                    },
-                  ],
-                  attributes: ["uuid", "no_rm", "title", "name", "identity", "no_identity", "gender", "phone", "religion", "language", "mother_name", "maritial_status", "status", "is_new_born"],
+                    model: AddressModel,
+                    as: "address",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["uuid", "full_address", "prov", "city", "district", "rt", "rw", "village", "country", "postal_code"],
                 },
                 {
-                  model: RoomMonitoringModel,
-                  as: "monitoring_room",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  attributes: ["uuid", "room_uuid", "no_bed"],
-                  include: [
-                    {
-                      model: LokasiModel,
-                      as: "bed_lokasi",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["uuid", "code", "name", "class_code", "class_name"],
-                    },
-                    {
-                      model: LokasiModel,
-                      as: "room",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["uuid", "code", "name", "class_code", "class_name"],
-                      include: [
-                        {
-                          model: KategoriRuanganModel,
-                          as: "kategori_ruangan",
-                          required: true,
-                          where: { deletedAt: { [Op.is]: null } },
-                          attributes: ["uuid", "code", "name"],
-                        },
-                      ],
-                    },
-                  ],
+                    model: BirthDetailModel,
+                    as: "birth_detail",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["birth_place", "birth_date", "age_year", "age_month", "age_day"],
                 },
-              ],
-              attributes: [
-                "uuid",
-                "no_reg",
-                "payment_method",
-                "maternity",
-                "note",
-                "complaint",
-                "practitioner_uuid",
-                "status_ri",
-                "multiple_birth",
-                "entrusted_patient",
-                "upgrade_class",
-                "join_bill",
-                "previous_bill",
-                "family_bill",
-                "spare_bed",
-                "box_baby",
-                "monitoring_room_uuid",
-                "no_spri",
-                "no_pelayanan",
-              ],
+                ],
+                attributes: ["uuid", "no_rm", "title", "name", "identity", "no_identity", "gender", "phone", "religion", "language", "mother_name", "maritial_status", "status", "is_new_born"],
+            },
+            {
+                model: RoomMonitoringModel,
+                as: "monitoring_room",
+                required: false,
+                where: { deletedAt: { [Op.is]: null } },
+                attributes: ["uuid", "room_uuid", "no_bed"],
+                include: [
+                {
+                    model: LokasiModel,
+                    as: "bed_lokasi",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["uuid", "code", "name", "class_code", "class_name"],
+                },
+                {
+                    model: LokasiModel,
+                    as: "room",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["uuid", "code", "name", "class_code", "class_name"],
+                    include: [
+                    {
+                        model: KategoriRuanganModel,
+                        as: "kategori_ruangan",
+                        required: false,
+                        where: { deletedAt: { [Op.is]: null } },
+                        attributes: ["uuid", "code", "name"],
+                    },
+                    ],
+                },
+                ],
+                },
+                {
+                model: PractitionerModel,
+                as: "practitioner",
+                required: false,
+                where: {deletedAt: {[Op.is]: null}},
+                attributes: ["uuid"],
+                include: [
+                    {
+                        model: PegawaiModel,
+                        as: "pegawai",
+                        required: false,
+                        where: {deletedAt: {[Op.is]: null}},
+                        attributes: ["first_title", "last_title", ["name", "nama"], "nik"]
+                    }
+                ]
+                }
+            ],
+            attributes: [
+            "uuid",
+            "no_reg",
+            "tanggal_daftar",
+            "payment_method",
+            "maternity",
+            "note",
+            "complaint",
+            "practitioner_uuid",
+            "status_ri",
+            "multiple_birth",
+            "entrusted_patient",
+            "upgrade_class",
+            "join_bill",
+            "previous_bill",
+            "family_bill",
+            "spare_bed",
+            "box_baby",
+            "monitoring_room_uuid",
+            "no_spri",
+            "no_pelayanan",
+            "tanggal_dirawat"
+            ],
             });
 
             if (!rawatInap) throw new NotfoundException("Rawat Inap tidak ditemukan");
@@ -470,7 +408,6 @@ export default class RawatInapRepository {
 
                 if (detailRuangan) {
                     rawatInap.monitoring_room.dataValues.kategori_ruangan_uuid = detailRuangan.kategori_ruangan_uuid;
-                console.log("Monitoring Room Data:", rawatInap.monitoring_room);
                 }
 
             }
@@ -516,14 +453,14 @@ export default class RawatInapRepository {
 
 
     static async cancelVisit(data) {
-        const {faskesUuid} = Context.get(CTX_AUTHOR);
+        const user = Context.get(CTX_AUTHOR);
         data = convertSnakeToCamel(data);
         try {
             return sequelizeInstance.transaction(async (t) => {
                 const rawatInap = await RawatInapModel.findAll({
                     where: {
                         uuid: data.listUuid,
-                        faskesUuid,
+                        faskesUuid: user.faskesUuid,
                         statusRi: {[Op.not]: 0}
                     },
                     transaction: t
@@ -535,37 +472,38 @@ export default class RawatInapRepository {
                 if (rawatInap.length === 0) throw new NotfoundException("Rawat Inap tidak ditemukan");
 
                 await RawatInapModel.update({
-                    statusRi: 0
+                    statusRi: 0, alasan_batal: data.cancelReason, deletedAt: moment().unix(), petugas: user.username
                 }, {
                     where: {
                         uuid: data.listUuid,
-                        faskesUuid
+                        faskesUuid: user.faskesUuid
                     },
                     transaction: t
                 });
 
                 //* MENGHAPUS PASIEN DARI ROOM MONITORING
                 for (const riModel of rawatInap) {
-                  if (riModel.monitoringRoomUuid) {
-                    await RoomMonitoringModel.update(
-                      {
-                        patientUuid: null,
-                        status_operasional: "Tersedia"
-                      },
-                      {
-                        where: {
-                          uuid: riModel.monitoringRoomUuid,
-                          faskesUuid
+                    if (riModel.monitoringRoomUuid) {
+                        await RoomMonitoringModel.update(
+                        {
+                            patientUuid: null,
+                            status_operasional: "Tersedia"
                         },
-                        transaction: t
-                      }
-                    );
-                  }
+                        {
+                            where: {
+                            uuid: riModel.monitoringRoomUuid,
+                            faskesUuid: user.faskesUuid
+                            },
+                            transaction: t
+                        }
+                        );
+                    }
                 }
                 
                 eventEmitter.emit(LOG_CANCLE_PELAYANAN_CHANNEL, {
                     list_no_pelayanan: rawatInap.map((ri) => ri.noPelayanan),
-                    cancel_reason: data.cancelReason
+                    cancel_reason: data.cancelReason,
+                    cancel_by: user.username
                 });
 
                 return rawatInap;
@@ -580,65 +518,11 @@ export default class RawatInapRepository {
     static async getReport(args) {
         const { faskesUuid } = Context.get(CTX_AUTHOR);
         try {
-            const filter = {
-                faskesUuid,
-                [Op.or]: [
-                    {no_rm: {[Op.iLike]: `%${args.q || ''}%`}}, // Find by no_rm
-                    sequelizeInstance.where(
-                        sequelizeInstance.fn('concat', sequelizeInstance.col('patient.title'), ' ', sequelizeInstance.col('patient.name')),
-                        {[Op.iLike]: `%${args.q || ''}%`}
-                    ), // Find by title and name
-                    sequelizeInstance.where(
-                        sequelizeInstance.col('patient.address.full_address'),
-                        {[Op.iLike]: `%${args.q || ''}%`}
-                    ) // Find by address
-                ],
-                status_ri: { [Op.not]: 0 },
-                tanggalDaftar: {
-                    [Op.between]: [args.start_date, args.end_date]
-                }
-            };
-
-
+            const filter = keperawatanInapFilter({ faskesUuid, args, options: {} });
 
             const options = {
-              include: [
-                {
-                  model: PatientModel,
-                  as: "patient",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  include: [
-                    {
-                      model: AddressModel,
-                      as: "address",
-                      required: true,
-                      where: {
-                        deletedAt: { [Op.is]: null },
-                      },
-                      attributes: [],
-                    },
-                  ],
-                  attributes: [],
-                },
-                {
-                  model: RoomMonitoringModel,
-                  as: "monitoring_room",
-                  required: true,
-                  where: { deletedAt: { [Op.is]: null } },
-                  attributes: ["uuid", "room_uuid", "no_bed"],
-                  include: [
-                    {
-                      model: LokasiModel,
-                      as: "bed_lokasi",
-                      required: true,
-                      where: { deletedAt: { [Op.is]: null } },
-                      attributes: ["uuid", "code", "name", "class_code", "class_name"],
-                    },
-                  ],
-                },
-              ],
-              attributes: ["no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date"],
+                include: keperawatanInapInclude,
+                attributes: ["no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date"],
             };
 
             return await Pagination.init(

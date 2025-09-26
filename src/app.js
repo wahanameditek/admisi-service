@@ -12,6 +12,7 @@ import EventListener from "./listeners/event-listener.js";
 import efp from "express-fileupload";
 const app = express();
 const port = process.env.APP_PORT || 8080;
+//TODO DIGANTI SAAT MERGE
 const host = process.env.APP_HOST || 'localhost';
 const logger = morgan('dev');
 
@@ -43,7 +44,7 @@ EventListener.init();
 if (process.env.SYNC_DB === "true") {
     try {
         for (const model of MODELMERGE) {
-            await model.sync({ alter: true, force: true });
+            await model.sync({ alter: true });
         }
         // await dbSeeder();
     } catch (error) {

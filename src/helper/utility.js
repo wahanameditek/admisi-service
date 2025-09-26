@@ -34,14 +34,37 @@ const paginationHelper = (page, limit, total) => {
     };
 }
 
+const hari = {
+    0: "Minggu",
+    1: "Senin",
+    2: "Selasa",
+    3: "Rabu",
+    4: "Kamis",
+    5: "Jumat",
+    6: "Sabtu",
+}
+
 const generateNoRM = async () => {
     const { faskesUuid } = Context.get(CTX_AUTHOR);
-    let countPatient = await PatientModel.count({ where: { faskesUuid } });
+    let countPatient = await PatientModel.unscoped().count({ where: { faskesUuid, noRm: { [Op.notILike]: 'XX%' } } });
     countPatient += 1;
     const paddedNumber = countPatient.toString().padStart(6, '0');
     return `${paddedNumber.slice(0, 2)}-${paddedNumber.slice(2, 4)}-${paddedNumber.slice(4, 6)}`;
 };
 
+const generateNoRmTemporary = async (faskesUuidMobile = null) => {
+    const faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR)?.faskesUuid;
+    let lastNoRm = await PatientModel.unscoped().max('noRm', { where: { faskesUuid, noRm: { [Op.like]: 'XX%' } } });
+    let nextNumber = 1;
+
+    if (lastNoRm) {
+        const currentNumber = parseInt(lastNoRm.replace(/^XX/, ""), 10);
+        nextNumber = currentNumber + 1;
+    }
+
+    const paddedNumber = nextNumber.toString().padStart(6, "0");
+    return `XX${paddedNumber}`;
+};
 
 const generateAntrianAdmisi = async () => {
     const today = moment().startOf('day').unix();
@@ -85,28 +108,47 @@ const generateAntrianPoli = async (jadwalUuid) => {
     };
 };
 
-const generateNoReg = async () => {
-    const today = moment().format('YYMMDD');
-    const { faskesUuid } = Context.get(CTX_AUTHOR);
-    const listModel = [InstalasiGawatDaruratModel, RawatInapModel, RawatJalanModel];
+const generateNoReg = async (jadwalPeriksa = null, faskesUuidMobile = null) => {
+    const faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR)?.faskesUuid;
+    let date, startOfDay, endOfDay;
 
-    const count = (
-        await Promise.all(listModel.map(model =>
+    if (jadwalPeriksa !== null) {
+        date = moment.unix(jadwalPeriksa).format('YYMMDD');
+        startOfDay = moment.unix(jadwalPeriksa).startOf('day').unix();
+        endOfDay = moment.unix(jadwalPeriksa).endOf('day').unix();
+    } else {
+        date = moment().format('YYMMDD');
+        startOfDay = moment().startOf('day').unix();
+        endOfDay = moment().endOf('day').unix();
+    }
+
+    const listModel = [
+        { model: InstalasiGawatDaruratModel, tanggal: 'tanggalDaftar' },
+        { model: RawatInapModel, tanggal: 'tanggalDaftar' },
+        { model: RawatJalanModel, tanggal: 'jadwalPeriksa' }
+    ];
+
+    const count =
+        (
+        await Promise.all(
+            listModel.map(({ model, tanggal }) =>
             model.count({
                 where: {
-                    faskesUuid,
-                    createdAt: { [Op.between]: [today, today + 86400] }
-                }
+                faskesUuid,
+                [tanggal]: { [Op.between]: [ startOfDay, endOfDay] },
+                },
             })
-        ))
-    ).reduce((total, count) => total + count, 0) + 1;
+            )
+        )
+        ).reduce((total, count) => total + count, 0) + 1;
 
-    return `REG${today}${count.toString().padStart(4, '0')}`;
+    return `REG${date}${count.toString().padStart(4, "0")}`;
 };
 
-const generateNoPelayanan = async (service) => {
-    const today = moment().format('YYMMDD');
-    const { faskesUuid } = Context.get(CTX_AUTHOR);
+const generateNoPelayanan = async (service, jadwalPeriksa = null, faskesUuidMobile = null) => {
+    let date, startOfDay, endOfDay, count;
+    const faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR)?.faskesUuid;
+
     const { model, prefix } = {
         'IGD': { model: InstalasiGawatDaruratModel, prefix: 'IGD' },
         'RI': { model: RawatInapModel, prefix: 'RI' },
@@ -115,14 +157,26 @@ const generateNoPelayanan = async (service) => {
 
     if (!model) throw new Error('Service not found');
 
-    const count = await model.count({
-        where: { faskesUuid, createdAt: { [Op.between]: [today, today + 86400] } }
-    });
+    if (model === RawatJalanModel){
+        date = moment.unix(jadwalPeriksa).format('YYMMDD');
+        startOfDay = moment.unix(jadwalPeriksa).startOf('day').unix();
+        endOfDay = moment.unix(jadwalPeriksa).endOf('day').unix();
 
-    return `${prefix}${today}${(count + 1).toString().padStart(4, '0')}`;
+        count = await model.count({
+            where: { faskesUuid, jadwalPeriksa: { [Op.between]: [startOfDay, endOfDay] } }
+        });
+    }else {
+        date = moment().format('YYMMDD');
+        startOfDay = moment().startOf('day').unix();
+        endOfDay = moment().endOf('day').unix();
+
+        count = await model.count({
+            where: { faskesUuid, tanggalDaftar: { [Op.between]: [startOfDay, endOfDay] } }
+        });
+    }
+
+    return `${prefix}${date}${(count + 1).toString().padStart(4, '0')}`;
 };
-
-
 
 const generateBookingCode = (length = 6) => {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -215,7 +269,8 @@ const checkExistData = async (model, value, column = 'uuid') => {
     const result = await model.findOne({
         where: {
             [column]: value,
-            faskesUuid: user.faskesUuid
+            faskesUuid: user.faskesUuid,
+            deletedAt: null
         },
         attributes: [column]
     });
@@ -276,6 +331,7 @@ const getInfoPelayanan = async (pelayanan, noreg, column = ['uuid']) => {
 export {
     paginationHelper,
     generateNoRM,
+    generateNoRmTemporary,
     getInfoAge,
     convertSnakeToCamel,
     generateNoReg,
@@ -287,5 +343,6 @@ export {
     generateAntrianPoli,
     generateAntrianAdmisi,
     generateNoPelayanan,
-    getInfoInsurance
+    getInfoInsurance,
+    hari
 };

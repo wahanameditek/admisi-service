@@ -186,10 +186,10 @@ export default class MonitoringRoomRepository {
           [Op.and]: [{ uuid }, { faskesUuid: user.faskesUuid }, { deletedAt: { [Op.is]: null } }],
         },
       });
-      if (!result) throw new NotfoundException("Bed not found");
+      if (!result) throw new NotfoundException("Bed tidak ditemukan");
       return result;
     } catch (error) {
-      throw new NotfoundException("Bed not found");
+      throw new NotfoundException("Bed tidak ditemukan");
     }
   }
 
@@ -251,6 +251,8 @@ export default class MonitoringRoomRepository {
           transaction: t,
         });
 
+        console.log("exist: ", existingBeds);
+
         // Collect UUIDs from incoming data
         const incomingUuids = data.map((bed) => bed.uuid).filter((uuid) => uuid !== null);
 
@@ -274,7 +276,6 @@ export default class MonitoringRoomRepository {
             if (!bedLocation || bedLocation.location_type !== "Bed") {
               throw new BadRequestException(`Bed tidak tertemui atau bukan lokasi tipe Bed`);
             }
-
             //* CHECK JIKA BED MERUPAKAN BAGIAN DARI RUANGAN
             if (bedLocation.part_of_uuid !== uuid) {
               throw new BadRequestException(`Bed tidak termasuk dalam ruang ini`);
@@ -283,15 +284,31 @@ export default class MonitoringRoomRepository {
             //* CHECK JIKA BED TERPAKAI
             for (const bedExist of existingBeds) {
               if (bedExist.lokasi_uuid === bedData.lokasi_uuid && bedExist.uuid !== bedData.uuid) {
-                throw new BadRequestException(`Bed sedang digunakan`);
+                throw new BadRequestException(`Bed yang sedang digunakan tidak dapat diubah`);
+              }
+
+              //* Tipe bednya
+              if (bedExist.lokasi_uuid === bedData.lokasi_uuid && bedExist.type !== bedData.type && bedExist.patientUuid) {
+                throw new BadRequestException(`Bed yang sedang digunakan tidak dapat diubah`);
               }
             }
-          }
-          // check no bed is duplicated
-          const checkDuplicate = data.filter((bed) => bed.no_bed === bedData.no_bed);
 
-          if (checkDuplicate.length > 1) {
-            throw new DuplicateException(`No bed is duplicated: ${bedData.no_bed}`);
+            //* CHECK JIKA NO BED 0
+            if (bedData.no_bed === "0") {
+              throw new BadRequestException(`No bed tidak boleh 0`);
+            }
+          }
+
+          // check no bed is duplicated
+          const checkDuplicateNoBed = data.filter((bed) => bed.no_bed === bedData.no_bed);
+          if (checkDuplicateNoBed.length > 1) {
+            throw new DuplicateException(`Terdapat duplikasi no bed: ${bedData.no_bed}`);
+          }
+
+          //* Check duplikasi Jenis bed
+          const checkDuplicateBed = data.filter((bed) => bed.lokasi_uuid === bedData.lokasi_uuid);
+          if (checkDuplicateBed.length > 1) {
+            throw new DuplicateException(`Setiap lokasi bed hanya dapat digunakan satu kali dalam satu ruangan`);
           }
 
           if (bedData.uuid) {
