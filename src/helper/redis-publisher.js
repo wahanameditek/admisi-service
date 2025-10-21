@@ -8,6 +8,7 @@ export async function publishAppointmentCheckin({ faskesUuid, kodeBooking, noRm 
             no_rm: noRm,
             status: 2,
         }));
+        await redis.expire(streamKey, 86400);
     } catch (err) {
         console.error("[Redis] Failed to publish appointment checkin:", err.message);
     }
@@ -21,6 +22,7 @@ export async function publishAppointmentCancel({ faskesUuid, kodeBooking, noRm }
             no_rm: noRm,
             status: 0,
         }));
+        await redis.expire(streamKey, 86400);
     } catch (err) {
         console.error("[Redis] Failed to publish appointment cancel:", err.message);
     }
