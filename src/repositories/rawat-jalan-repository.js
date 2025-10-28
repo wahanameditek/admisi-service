@@ -319,7 +319,7 @@ export default class RawatJalanRepository {
                     noIdentity: data.patientData.no_identity,
                     isNewBorn: { [Op.is]: false },
                 },
-                    attributes: ['uuid', 'name'],
+                    attributes: ['uuid'],
             });
 
             console.log("existing patients:", patients); 

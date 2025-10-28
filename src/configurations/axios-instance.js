@@ -1,6 +1,7 @@
 import axios from "axios";
 import { Context as Ctx } from "../middlewares/context.js";
 import { CTX_TOKEN } from "../constant/context-constant.js";
+import "dotenv/config";
 
 const BASE_URL_ANTRIAN = process.env.BASE_URL_API_ANTRIAN || "http://192.168.1.77:7001/api/v3/antrian";
 const API_KEY_ANTRIAN = process.env.API_KEY_ANTRIAN || "KalGen6eMdJmzLBgl1cgp6D68Q4XHRLIm8sry6ylJYZlH1x1cv";
