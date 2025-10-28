@@ -313,33 +313,38 @@ export default class RawatJalanRepository {
             if (!patient) throw new Error("Failed to create patient");
             data = convertSnakeToCamel(data);
 
-            const checkPatient = await PatientModel.findOne({
+            const patients = await PatientModel.findAll({
                 where: {
                     faskesUuid,
                     noIdentity: data.patientData.no_identity,
                     isNewBorn: { [Op.is]: false },
                 },
+                    attributes: ['uuid', 'name'],
             });
 
-            console.log("Check Patient:", checkPatient);
+            console.log("existing patients:", patients); 
 
-            if (checkPatient) {
-                const bookingExist = await RawatJalanModel.findOne({
-                    where: {
-                        faskesUuid,
-                        patientUuid: checkPatient.dataValues.uuid,
-                        statusRj: { [Op.ne]: 0 },
-                        jadwalDokterUuid: data.jadwalDokterUuid,
-                        jadwalPeriksa: data.jadwalPeriksa,
-                    },
-                    attributes: ["uuid", "jadwal_periksa"],
-                });
+            const patientUuids = patients.map(p => p.uuid);
 
-                if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
-                    throw new DuplicateException("Jadwal periksa sudah terdaftar");
-                }
+            const bookingExist = await RawatJalanModel.findOne({
+                where: {
+                    faskesUuid,
+                    patientUuid: { [Op.in]: patientUuids },
+                    statusRj: { [Op.ne]: 0 },
+                    jadwalDokterUuid: data.jadwalDokterUuid,
+                    jadwalPeriksa: data.jadwalPeriksa,
+                },
+                attributes: ["uuid", "jadwal_periksa"],
+            });
+
+            console.log("bookingExist:", bookingExist);
+
+            if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
+                throw new DuplicateException("Jadwal periksa sudah terdaftar");
             }
 
+            // throw new Error("debug");
+            
             //* GET JADWAL DOKTER DARI ANTRIAN
             const jadwalDokter = await JadwalDokterRepository.findJadwalDokterUuidMobile(faskesUuid, data.jadwalDokterUuid);
 
