@@ -1,9 +1,10 @@
 import axios from "axios";
 import { Context as Ctx } from "../middlewares/context.js";
 import { CTX_TOKEN } from "../constant/context-constant.js";
+import "dotenv/config";
 
-const BASE_URL_ANTRIAN = "http://192.168.1.77:7001/api/v3/antrian";
-const BASE_URL_MOBILE = "http://192.168.1.77:9001";
+const BASE_URL_ANTRIAN = process.env.BASE_URL_API_ANTRIAN || "http://192.168.1.77:7001/api/v3/antrian";
+const API_KEY_ANTRIAN = process.env.API_KEY_ANTRIAN || "KalGen6eMdJmzLBgl1cgp6D68Q4XHRLIm8sry6ylJYZlH1x1cv";
 
 const authInterceptor = (config) => {
   const token = Ctx.get(CTX_TOKEN);
@@ -13,7 +14,7 @@ const authInterceptor = (config) => {
   return config;
 };
 
-//! Buat No antrian admisi
+//* Buat No antrian admisi (ANTRIAN)
 const generateNoAntrian = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/data-antrian/admisi-registration`,
   timeout: 10000,
@@ -26,7 +27,7 @@ const generateNoAntrian = axios.create({
 
 generateNoAntrian.interceptors.request.use(authInterceptor);
 
-//! Buat data Antrian Call
+//* Buat data Antrian Call (ANTRIAN)
 const createAntrianCall = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/admisi-antrian`,
   timeout: 10000,
@@ -39,18 +40,18 @@ const createAntrianCall = axios.create({
 
 createAntrianCall.interceptors.request.use(authInterceptor);
 
-//! Buat data Antrian Call (Mobile)
+//* Buat data Antrian Call (ANTRIAN)
 const createAntrianCallMobile = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/mobile/admisi-antrian`,
   timeout: 10000,
   method: "POST",
   headers: {
     "Content-Type": "application/json",
-    "x-api-key": "KalGen6eMdJmzLBgl1cgp6D68Q4XHRLIm8sry6ylJYZlH1x1cv",
+    "x-api-key": API_KEY_ANTRIAN,
   },
 });
 
-//! Get data Antrian Call
+//* Get data Antrian Call (ANTRIAN)
 const getAllAntrianCall = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/admisi-antrian`,
   timeout: 10000,
@@ -63,7 +64,7 @@ const getAllAntrianCall = axios.create({
 
 getAllAntrianCall.interceptors.request.use(authInterceptor);
 
-//! Update status Antrian Call
+//* Update status Antrian Call (ANTRIAN)
 const updateAntrianCall = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/admisi-antrian`,
   timeout: 10000,
@@ -76,7 +77,7 @@ const updateAntrianCall = axios.create({
 
 updateAntrianCall.interceptors.request.use(authInterceptor);
 
-//! Jadwal Dokter
+//* Jadwal Dokter (ANTRIAN)
 const jadwalDokter = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/jadwal-dokter/all`,
   timeout: 10000,
@@ -89,46 +90,13 @@ const jadwalDokter = axios.create({
 
 jadwalDokter.interceptors.request.use(authInterceptor);
 
-//! Jadwal Dokter Mobile
+//* Jadwal Dokter Mobile (ANTRIAN)
 const jadwalDokterMobile = axios.create({
   baseURL: `${BASE_URL_ANTRIAN}/mobile/jadwal-dokter/all`,
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",
-    "x-api-key": "KalGen6eMdJmzLBgl1cgp6D68Q4XHRLIm8sry6ylJYZlH1x1cv",
-  },
-});
-
-//! Get Appointment Mobile
-const getAppointmentMobile = axios.create({
-  baseURL: `${BASE_URL_MOBILE}/antrian/v3/appointments`,
-  timeout: 10000,
-  method: "GET",
-  headers: {
-    "Content-Type": "application/json",
-    "x-api-key": "5a9e5c58da2a1e09e36e3a0e2c51a45db341be238b04018a81bdc202dd91a5a35b93b812431f712ad42f20a321346298def6a1b6c6aa9ea5e54961584eaf79f2",
-  },
-});
-
-//! Update Apointment Mobile
-const updateAppointmentMobile = axios.create({
-  baseURL: `${BASE_URL_MOBILE}/antrian/v3/appointments`,
-  timeout: 10000,
-  method: "PUT",
-  headers: {
-    "Content-Type": "application/json",
-    "x-api-key": "5a9e5c58da2a1e09e36e3a0e2c51a45db341be238b04018a81bdc202dd91a5a35b93b812431f712ad42f20a321346298def6a1b6c6aa9ea5e54961584eaf79f2",
-  },
-});
-
-//! Cancel Booking Mobile
-const cancelBookingMobile = axios.create({
-  baseURL: `${BASE_URL_ANTRIAN}/mobile/report-antrian/cancle-booking`,
-  timeout: 10000,
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    "x-api-key": "KalGen6eMdJmzLBgl1cgp6D68Q4XHRLIm8sry6ylJYZlH1x1cv",
+    "x-api-key": API_KEY_ANTRIAN,
   },
 });
 
@@ -140,7 +108,4 @@ export {
   createAntrianCallMobile,
   getAllAntrianCall,
   updateAntrianCall,
-  getAppointmentMobile,
-  updateAppointmentMobile,
-  cancelBookingMobile
 };
