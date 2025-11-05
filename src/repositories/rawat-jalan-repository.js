@@ -84,15 +84,24 @@ export default class RawatJalanRepository {
         return await Pagination.init(RawatJalanModel, args, filter, options, transform);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
+    static async getRawatJalanToday(faskesUuidMobile, args) {
         let faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR).faskesUuid;
+        let startOfDay, endOfDay;
+
+        if (args.jadwal_periksa) {
+            startOfDay = moment.unix(args.jadwal_periksa).startOf('day').unix();
+            endOfDay = moment.unix(args.jadwal_periksa).endOf('day').unix();
+        }else{
+            startOfDay = moment().startOf('day').unix();
+            endOfDay = moment().endOf('day').unix();
+        }
 
         const count = await RawatJalanModel.count({
             where: {
                 faskesUuid,
-                jadwalPeriksa: { 
-                    [Op.gte]: moment().startOf('day').unix(),
-                    [Op.lte]: moment().endOf('day').unix() 
+                jadwalPeriksa: {
+                    [Op.gte]: startOfDay,
+                    [Op.lte]: endOfDay
                 },
                 noAntrianAdmisi: { [Op.ne]: null },
             }

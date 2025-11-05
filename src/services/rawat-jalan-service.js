@@ -19,8 +19,8 @@ export class RawatJalanService {
         return await RawatJalanRepository.getAll(args, faskesUuidMobile);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
-        return await RawatJalanRepository.getRawatJalanToday(faskesUuidMobile);
+    static async getRawatJalanToday(faskesUuidMobile, args) {
+        return await RawatJalanRepository.getRawatJalanToday(faskesUuidMobile, args);
     }
 
     static async registRawatJalan(data) {

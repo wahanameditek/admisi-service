@@ -57,6 +57,7 @@ routes.delete("/igd/cancel", InstalasiGawatDaruratController.cancelVisitIgd);
 
 // Rawat Inap
 routes.post("/rawat-inap", RawatInapController.regist);
+routes.post("/rawat-inap/spri", RawatInapController.registSpriPatient);
 routes.put("/rawat-inap/:uuid", RawatInapController.update);
 routes.get("/rawat-inap/:uuid", RawatInapController.getDetail);
 routes.get("/rawat-inap", RawatInapController.getAll);

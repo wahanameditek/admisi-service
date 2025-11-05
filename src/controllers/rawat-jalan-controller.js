@@ -20,7 +20,7 @@ export default class RawatJalanController {
     static async getRawatJalanToday(request, response, nextFunction) {
         try {
             const faskesUuidMobile = request.headers["faskes-uuid"];
-            const data = await RawatJalanService.getRawatJalanToday(faskesUuidMobile);
+            const data = await RawatJalanService.getRawatJalanToday(faskesUuidMobile, request.query);
             return response.status(200).json(successResponse("Data Rawat Jalan Hari Ini Berhasil Ditampilkan", data));
         } catch (error) {
             nextFunction(error);
