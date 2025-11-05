@@ -9,7 +9,7 @@ import {
 } from "@adameds/model-sdk/admisi";
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
-import sequelizeInstace from "../configurations/sequelize-instance.js";
+import sequelizeInstace from "@adameds/model-sdk/instance";
 import NotfoundException from "../exception/notfound-exception.js";
 
 export default class InsuranceAdmissionRepository {

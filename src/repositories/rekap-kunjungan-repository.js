@@ -3,7 +3,7 @@ import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { Context } from "../middlewares/context.js";
 import { Op } from "sequelize";
 import { PegawaiModel, PenjaminModel, PractitionerModel } from "@adameds/model-sdk/datamaster";
-import sequelizeInstace from "../configurations/sequelize-instance.js";
+import sequelizeInstace from "@adameds/model-sdk/instance";
 import { InsuranceAccountModel, PatientModel } from "@adameds/model-sdk/admisi";
 import { buildRekap, generateUnixRange } from "../helper/rekap-helper.js";
 import dayJs from "dayjs";
