@@ -1,7 +1,7 @@
 import {
     PatientFamilyModel
 } from "@adameds/model-sdk/admisi";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 

@@ -4,7 +4,7 @@ import { PegawaiModel, PractitionerModel, LokasiModel, KategoriRuanganModel } fr
 import { InsuranceAdmissionModel, LogPelayananModel, RawatInapModel } from "@adameds/model-sdk/pelayanan";
 import { AddressModel } from "@adameds/model-sdk/setting";
 import { InsuranceAccountModel } from "@adameds/model-sdk/admisi";
-import sequelizeInstance from "../../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export const kunjunganReportInclude = (args) => [
     {

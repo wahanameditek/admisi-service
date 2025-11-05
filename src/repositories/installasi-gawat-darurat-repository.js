@@ -1,7 +1,7 @@
 'use strict';
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import PatientRepository from "./patient-repository.js";
 import {convertSnakeToCamel, generateNoPelayanan, generateNoReg} from "../helper/utility.js";
 import moment from "moment";

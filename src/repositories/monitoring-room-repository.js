@@ -4,7 +4,7 @@ import { Op, where } from "sequelize";
 import Pagination from "../helper/pagination.js";
 import { RuanganModel, KategoriRuanganModel, LokasiModel } from "@adameds/model-sdk/datamaster";
 import { RoomMonitoringModel, PatientModel } from "@adameds/model-sdk/admisi";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import RuanganRepository from "./ruangan-repository.js";
 import NotfoundException from "../exception/notfound-exception.js";
 import BadRequestException from "../exception/bad-request-exception.js";
