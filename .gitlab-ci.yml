@@ -12,7 +12,7 @@ build-deploy:
   only:
     - dev
   script:
-    - docker compose --env-file /home/env/.env.admisi up -d
+    - docker compose --env-file /home/env/.env.admisi up --build -d
 
 build-prod:
   stage: build-deploy
@@ -25,4 +25,4 @@ build-prod:
   only:
     - prod-deployment
   script:
-    - docker compose -f prod-compose.yml --env-file /home/gitlab-runner/adameds/.env.admisi up -d
+    - docker compose -f prod-compose.yml --env-file /home/gitlab-runner/adameds/.env.admisi up --build -d
