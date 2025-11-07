@@ -1,6 +1,6 @@
 import {Op} from "sequelize";
 import Pagination from "../helper/pagination.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import {Context, Context as Ctx} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {
@@ -84,15 +84,24 @@ export default class RawatJalanRepository {
         return await Pagination.init(RawatJalanModel, args, filter, options, transform);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
+    static async getRawatJalanToday(faskesUuidMobile, args) {
         let faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR).faskesUuid;
+        let startOfDay, endOfDay;
+
+        if (args.jadwal_periksa) {
+            startOfDay = moment.unix(args.jadwal_periksa).startOf('day').unix();
+            endOfDay = moment.unix(args.jadwal_periksa).endOf('day').unix();
+        }else{
+            startOfDay = moment().startOf('day').unix();
+            endOfDay = moment().endOf('day').unix();
+        }
 
         const count = await RawatJalanModel.count({
             where: {
                 faskesUuid,
-                jadwalPeriksa: { 
-                    [Op.gte]: moment().startOf('day').unix(),
-                    [Op.lte]: moment().endOf('day').unix() 
+                jadwalPeriksa: {
+                    [Op.gte]: startOfDay,
+                    [Op.lte]: endOfDay
                 },
                 noAntrianAdmisi: { [Op.ne]: null },
             }
@@ -272,7 +281,7 @@ export default class RawatJalanRepository {
                 lokasiUuid: jadwalDokter.lokasiUuid,
                 complaint: data.complaint,
                 platform: "APM",
-                paymentMethod: 1,
+                paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 tanggalDaftar: moment().unix(),
                 tanggalCheckin: moment().unix(),
                 statusRj: 2,

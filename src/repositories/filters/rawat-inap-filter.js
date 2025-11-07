@@ -1,6 +1,6 @@
 import { Op } from "sequelize";
 import { commonFilterPelayanan } from "./common-filter.js";
-import sequelizeInstance from "../../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export default function rawatInapFilter({faskesUuid, args = {}, options = {}}) {
     const filter = commonFilterPelayanan({

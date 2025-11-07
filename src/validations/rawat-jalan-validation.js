@@ -39,6 +39,7 @@ export default class RawatJalanValidation {
         no_antrian_admisi: z.string().max(255).optional(),
         no_antrian_poli: z.string().max(255).optional(),
         no_antrian_farmasi: z.string().max(255).optional(),
+        payment_method: z.enum(["TUNAI", "ASURANSI"]),
         jadwal_periksa: z.number().optional(),
         complaint: z.string().max(255).default(""),
         note: z.string().max(255).default(""),

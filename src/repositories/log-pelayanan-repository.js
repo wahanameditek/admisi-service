@@ -2,7 +2,7 @@ import { Context } from "../middlewares/context.js";
 import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { convertSnakeToCamel, getInfoInsurance } from "../helper/utility.js";
 import { Op } from "sequelize";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import { InsuranceAdmissionModel, LogPelayananModel, RawatInapModel } from "@adameds/model-sdk/pelayanan";
 import { PatientModel, BirthDetailModel, InsuranceAccountModel, RoomMonitoringModel } from "@adameds/model-sdk/admisi";
 import { AddressModel } from "@adameds/model-sdk/setting";

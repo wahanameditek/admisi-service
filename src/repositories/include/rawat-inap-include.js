@@ -34,14 +34,14 @@ export const rawatInapInclude = [
     {
         model: PractitionerModel,
         as: "practitioner",
-        required: true,
+        required: false,
         where: { deletedAt: { [Op.is]: null } },
         attributes: ["uuid"],
         include: [
         {
             model: PegawaiModel,
             as: "pegawai",
-            required: true,
+            required: false,
             where: { deletedAt: { [Op.is]: null } },
             attributes: ["first_title", "last_title", ["name", "nama"], "gender"],
         },
@@ -50,28 +50,28 @@ export const rawatInapInclude = [
     {
         model: RoomMonitoringModel,
         as: "monitoring_room",
-        required: true,
+        required: false,
         where: { deletedAt: { [Op.is]: null } },
         attributes: ["uuid", "room_uuid", "no_bed"],
         include: [
         {
             model: LokasiModel,
             as: "bed_lokasi",
-            required: true,
+            required: false,
             where: { deletedAt: { [Op.is]: null } },
             attributes: ["uuid", "code", "name", "class_code", "class_name"],
         },
         {
             model: LokasiModel,
             as: "room",
-            required: true,
+            required: false,
             where: { deletedAt: { [Op.is]: null } },
             attributes: ["uuid", "code", "name", "class_code", "class_name"],
             include: [
                 {
                     model: KategoriRuanganModel,
                     as: "kategori_ruangan",
-                    required: true,
+                    required: false,
                     where: { deletedAt: { [Op.is]: null } },
                     attributes: ["uuid", "code", "name"],
                 },

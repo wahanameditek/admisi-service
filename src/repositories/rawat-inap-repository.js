@@ -1,4 +1,4 @@
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import PatientRepository from "./patient-repository.js";
 import MonitoringRoomRepository from "./monitoring-room-repository.js";
 import {Context} from "../middlewares/context.js";
@@ -57,7 +57,7 @@ export default class RawatInapRepository {
 
         const options = {
             include: rawatInapInclude,
-            attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan"],
+            attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan", "no_spri"],
         };
 
         const transform = {
@@ -180,6 +180,47 @@ export default class RawatInapRepository {
         return this.getDetail(RI.uuid);
     }
 
+    static async registSpriPatient(data) {
+
+        try {
+            const result = await sequelizeInstance.transaction(async (transaction) => {
+
+                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.practitionerUuid);
+                if (!practitioner) throw new NotfoundException("Dokter tidak ditemukan");
+
+                const registRI = await RawatInapModel.create({
+                    faskesUuid: data.dataValues.faskesUuid,
+                    noReg: data.dataValues.noReg,
+                    patientUuid: data.dataValues.patientUuid,
+                    name: data.dataValues.name,
+                    noRm: data.dataValues.noRm,
+                    birthDetailUuid: data.dataValues.birthDetailUuid,
+                    gender: data.dataValues.gender,
+                    practitionerUuid: data.practitionerUuid,
+                    statusRi: 1,
+                    encounter: data.encounter,
+                    paymentMethod: data.dataValues.paymentMethod,
+                    noSpri:  data.nomorSurat,
+                    tanggalDaftar: data.tanggalDaftar,
+                    lokasiUuid: data.lokasiUuid,
+                    noReg: await generateNoReg(data.tanggalDaftar),
+                    noPelayanan: await generateNoPelayanan('RI', data.tanggalDaftar),
+                }, {
+                    transaction: transaction,
+                    validate: false
+                });
+                console.log("registRI", registRI);
+                return registRI
+
+            });
+
+            return this.getDetail(result.uuid);
+            
+        } catch (error) {
+            console.error("Error regist SPRI patient:");
+            throw error;
+        };
+    }
 
     static async updateRawatInap(uuid, data) {
         const transaction = await sequelizeInstance.transaction();
@@ -354,23 +395,30 @@ export default class RawatInapRepository {
                     ],
                 },
                 ],
-                },
-                {
-                model: PractitionerModel,
-                as: "practitioner",
+            },
+            {
+                model: LokasiModel,
+                as: "ruangan",
                 required: false,
                 where: {deletedAt: {[Op.is]: null}},
-                attributes: ["uuid"],
-                include: [
-                    {
-                        model: PegawaiModel,
-                        as: "pegawai",
-                        required: false,
-                        where: {deletedAt: {[Op.is]: null}},
-                        attributes: ["first_title", "last_title", ["name", "nama"], "nik"]
-                    }
-                ]
+                attributes: ["uuid", "code", "name", "class_code", "class_name"]
+            },
+            {
+            model: PractitionerModel,
+            as: "practitioner",
+            required: false,
+            where: {deletedAt: {[Op.is]: null}},
+            attributes: ["uuid"],
+            include: [
+                {
+                    model: PegawaiModel,
+                    as: "pegawai",
+                    required: false,
+                    where: {deletedAt: {[Op.is]: null}},
+                    attributes: ["first_title", "last_title", ["name", "nama"], "nik"]
                 }
+            ]
+            }
             ],
             attributes: [
             "uuid",
