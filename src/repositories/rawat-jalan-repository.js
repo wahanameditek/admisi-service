@@ -281,7 +281,7 @@ export default class RawatJalanRepository {
                 lokasiUuid: jadwalDokter.lokasiUuid,
                 complaint: data.complaint,
                 platform: "APM",
-                paymentMethod: 1,
+                paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 tanggalDaftar: moment().unix(),
                 tanggalCheckin: moment().unix(),
                 statusRj: 2,
