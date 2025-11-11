@@ -297,7 +297,7 @@ export default class InstallasiGawatDaruratRepository {
                     }
                 ],
                 attributes: [
-                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
+                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
                 ]
             });
             if (!igd) throw new NotfoundException("IGD not found");

@@ -442,7 +442,8 @@ export default class RawatInapRepository {
             "monitoring_room_uuid",
             "no_spri",
             "no_pelayanan",
-            "tanggal_dirawat"
+            "tanggal_dirawat",
+            "discharge_date"
             ],
             });
 
