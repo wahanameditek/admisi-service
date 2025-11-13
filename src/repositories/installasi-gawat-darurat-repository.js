@@ -284,7 +284,7 @@ export default class InstallasiGawatDaruratRepository {
                         as: "practitioner",
                         required: true,
                         where: {deletedAt: {[Op.is]: null}},
-                        attributes: ["uuid"],
+                        attributes: ["uuid", "sip"],
                         include: [
                             {
                                 model: PegawaiModel,

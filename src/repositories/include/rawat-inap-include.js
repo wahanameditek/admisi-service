@@ -36,7 +36,7 @@ export const rawatInapInclude = [
         as: "practitioner",
         required: false,
         where: { deletedAt: { [Op.is]: null } },
-        attributes: ["uuid"],
+        attributes: ["uuid", "sip"],
         include: [
         {
             model: PegawaiModel,

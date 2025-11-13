@@ -52,7 +52,7 @@ export const rawatJalanInclude = [
         as: "practitioner",
         required: true,
         where: {deletedAt: {[Op.is]: null}},
-        attributes: ["uuid", "is_doctor", "status"],
+        attributes: ["uuid", "is_doctor", "status", "sip"],
         include: [
             {
                 model: PegawaiModel,
