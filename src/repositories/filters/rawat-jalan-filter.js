@@ -18,13 +18,13 @@ export default function rawatJalanFilter({faskesUuid, args = {}, options = {}}) 
     if(args.status){
         if(parseInt(args.status) === 1){
                 //* Pelayanan
-            filter.statusRj = {[Op.in]: [0, 1, 2, 3, 4]};
+            filter.statusRj = {[Op.in]: [1, 2, 3, 4]};
         }else if(parseInt(args.status) === 0){
                 //* Discharge
             filter.statusRj = {[Op.in]: [5]};
         }else if (parseInt(args.status) === 2){
                 //* Semua status
-            filter.statusRj = {[Op.in]: [0, 1, 2, 3, 4, 5]};
+            filter.statusRj = {[Op.in]: [1, 2, 3, 4, 5]};
         }
     }
 

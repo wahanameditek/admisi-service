@@ -380,13 +380,13 @@ export default class InstallasiGawatDaruratRepository {
         if(args.status){
             if(parseInt(args.status) === 1){
                     //* Pelayanan
-                filter.statusIgd = {[Op.in]: [0, 1]};
+                filter.statusIgd = {[Op.in]: [1]};
             }else if(parseInt(args.status) === 0){
                     //* Discharge
                 filter.statusIgd = {[Op.in]: [2]};
             }else if (parseInt(args.status) === 2){
                     //* Semua status
-                filter.statusIgd = {[Op.in]: [0, 1, 2]};
+                filter.statusIgd = {[Op.in]: [1, 2]};
             }
         }
 
