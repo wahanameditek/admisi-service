@@ -1,9 +1,9 @@
-import sequelizeInstace from "../configurations/sequelize-instance.js";
+import sequelizeInstace from "@adameds/model-sdk/instance";
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {convertSnakeToCamel} from "../helper/utility.js";
 import {Op, where} from "sequelize";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import {
     NewBornModel,
     BirthDetailModel,

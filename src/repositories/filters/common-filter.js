@@ -1,5 +1,5 @@
 import {Op} from "sequelize";
-import sequelizeInstance from "../../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export function commonFilterPelayanan({faskesUuid, args = {}, options = {}}) {
     const filter = {

@@ -1,6 +1,6 @@
 import {Op} from "sequelize";
 import Pagination from "../helper/pagination.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import {Context, Context as Ctx} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {
@@ -22,12 +22,14 @@ import {InsuranceAdmissionModel, LogPelayananModel, RawatJalanModel} from "@adam
 import InsuranceAdmissionRepository from "./insurance-admission-repository.js";
 import {eventEmitter} from "../helper/event.js";
 import {LOG_CANCLE_PELAYANAN_CHANNEL, LOG_PELAYANAN_CHANNEL} from "../constant/event-constant.js";
-import { cancelBookingMobile, generateNoAntrian, getAppointmentMobile, updateAppointmentMobile } from "../configurations/axios-instance.js";
+import { generateNoAntrian } from "../configurations/axios-instance.js";
 import DuplicateException from "../exception/duplicate-exception.js";
 import AntrianCallRepository from "./antrian-call-repository.js";
 import rawatJalanFilter from "./filters/rawat-jalan-filter.js";
 import { rawatJalanInclude } from "./include/rawat-jalan-include.js";
 import dayjs from "dayjs";
+import redis from "../configurations/redis-instance.js";
+import { publishAppointmentCancel, publishAppointmentCheckin } from "../helper/redis-publisher.js";
 
 export default class RawatJalanRepository {
     /**
@@ -47,7 +49,7 @@ export default class RawatJalanRepository {
         const options = {
             include: rawatJalanInclude,
             attributes: [
-                "uuid", "no_reg", "no_rm", "no_antrian_admisi", "no_antrian_poli", "no_antrian_farmasi", "kode_booking", "platform", "tanggal_daftar", "jadwal_periksa", "tanggal_checkin", "payment_method", "status_rj", "rekam_medis_uuid", "no_pelayanan"
+                "uuid", "no_reg", "no_rm", "no_antrian_admisi", "no_antrian_poli", "no_antrian_farmasi", "kode_booking", "platform", "tanggal_daftar", "jadwal_periksa", "discharge_date", "tanggal_checkin", "payment_method", "status_rj", "rekam_medis_uuid", "no_pelayanan"
             ],
         };
 
@@ -82,15 +84,24 @@ export default class RawatJalanRepository {
         return await Pagination.init(RawatJalanModel, args, filter, options, transform);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
+    static async getRawatJalanToday(faskesUuidMobile, args) {
         let faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR).faskesUuid;
+        let startOfDay, endOfDay;
+
+        if (args.jadwal_periksa) {
+            startOfDay = moment.unix(args.jadwal_periksa).startOf('day').unix();
+            endOfDay = moment.unix(args.jadwal_periksa).endOf('day').unix();
+        }else{
+            startOfDay = moment().startOf('day').unix();
+            endOfDay = moment().endOf('day').unix();
+        }
 
         const count = await RawatJalanModel.count({
             where: {
                 faskesUuid,
-                jadwalPeriksa: { 
-                    [Op.gte]: moment().startOf('day').unix(),
-                    [Op.lte]: moment().endOf('day').unix() 
+                jadwalPeriksa: {
+                    [Op.gte]: startOfDay,
+                    [Op.lte]: endOfDay
                 },
                 noAntrianAdmisi: { [Op.ne]: null },
             }
@@ -114,7 +125,7 @@ export default class RawatJalanRepository {
                 ]
             },
             include: rawatJalanInclude,
-            attributes: ["uuid", "faskes_uuid", "no_reg", "payment_method", "maternity", "note", "complaint", "practitioner_uuid", "jadwal_dokter_uuid", "lokasi_uuid", "no_pelayanan", "no_antrian_admisi", "no_antrian_poli", "kode_booking", "no_antrian_farmasi", "status_rj", "tanggal_daftar", "tanggal_checkin", "platform"],
+            attributes: ["uuid", "no_rm", "faskes_uuid", "no_reg", "payment_method", "maternity", "note", "complaint", "practitioner_uuid", "jadwal_dokter_uuid", "lokasi_uuid", "no_pelayanan", "no_antrian_admisi", "no_antrian_poli", "kode_booking", "no_antrian_farmasi", "status_rj", "tanggal_daftar", "tanggal_checkin", "jadwal_periksa", "tanggal_periksa", "discharge_date", "platform"],
             });
 
             if (!result) throw new NotfoundException("Data tidak ditemukan");
@@ -270,7 +281,7 @@ export default class RawatJalanRepository {
                 lokasiUuid: jadwalDokter.lokasiUuid,
                 complaint: data.complaint,
                 platform: "APM",
-                paymentMethod: 1,
+                paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 tanggalDaftar: moment().unix(),
                 tanggalCheckin: moment().unix(),
                 statusRj: 2,
@@ -311,33 +322,38 @@ export default class RawatJalanRepository {
             if (!patient) throw new Error("Failed to create patient");
             data = convertSnakeToCamel(data);
 
-            const checkPatient = await PatientModel.findOne({
+            const patients = await PatientModel.findAll({
                 where: {
                     faskesUuid,
                     noIdentity: data.patientData.no_identity,
                     isNewBorn: { [Op.is]: false },
                 },
+                    attributes: ['uuid'],
             });
 
-            console.log("Check Patient:", checkPatient);
+            console.log("existing patients:", patients); 
 
-            if (checkPatient) {
-                const bookingExist = await RawatJalanModel.findOne({
-                    where: {
-                        faskesUuid,
-                        patientUuid: checkPatient.dataValues.uuid,
-                        statusRj: { [Op.ne]: 0 },
-                        jadwalDokterUuid: data.jadwalDokterUuid,
-                        jadwalPeriksa: data.jadwalPeriksa,
-                    },
-                    attributes: ["uuid", "jadwal_periksa"],
-                });
+            const patientUuids = patients.map(p => p.uuid);
 
-                if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
-                    throw new DuplicateException("Jadwal periksa sudah terdaftar");
-                }
+            const bookingExist = await RawatJalanModel.findOne({
+                where: {
+                    faskesUuid,
+                    patientUuid: { [Op.in]: patientUuids },
+                    statusRj: { [Op.ne]: 0 },
+                    jadwalDokterUuid: data.jadwalDokterUuid,
+                    jadwalPeriksa: data.jadwalPeriksa,
+                },
+                attributes: ["uuid", "jadwal_periksa"],
+            });
+
+            console.log("bookingExist:", bookingExist);
+
+            if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
+                throw new DuplicateException("Jadwal periksa sudah terdaftar");
             }
 
+            // throw new Error("debug");
+            
             //* GET JADWAL DOKTER DARI ANTRIAN
             const jadwalDokter = await JadwalDokterRepository.findJadwalDokterUuidMobile(faskesUuid, data.jadwalDokterUuid);
 
@@ -535,13 +551,29 @@ export default class RawatJalanRepository {
             if (statusRj === 0) throw new BadRequestException("Data sudah dibatalkan");
             if (statusRj >= 4) throw new BadRequestException("Data telah diproses");
 
-            const starOfDay = moment().startOf('day').unix();
-            const endOfDay = moment().endOf('day').unix();
+            //* Jika status booking
+            if (statusRj === 1) {
 
-            const isToday = existingRegist.jadwalPeriksa >= starOfDay && existingRegist.jadwalPeriksa <= endOfDay;
+                const starOfDay = moment().startOf('day').unix();
+                const endOfDay = moment().endOf('day').unix();
 
-            if (existingRegist.platform === "MOBILE" && !isToday) {
-                throw new BadRequestException("Check-in hanya dapat dilakukan sesuai dengan tanggal booking.");
+                const isToday = existingRegist.jadwalPeriksa >= starOfDay && existingRegist.jadwalPeriksa <= endOfDay;
+
+                if (existingRegist.platform === "MOBILE") {
+
+                    //* Cek apakah jadwal periksa sesuai dengan hari ini
+                    if (!isToday) {
+                        throw new BadRequestException("Check-in hanya dapat dilakukan sesuai dengan tanggal booking.");
+                    }
+
+                    //* Update Status Appointment Mobile
+                    await publishAppointmentCheckin({
+                        faskesUuid,
+                        kodeBooking: existingRegist.kodeBooking,
+                        noRm: patient.noRm,
+                    });
+
+                }
             }
 
             if (!existingRegist.tanggalCheckin) {
@@ -556,20 +588,6 @@ export default class RawatJalanRepository {
             if (!jadwalDokterUuid) dataRJ.jadwalDokterUuid = jadwalDokter.jadwal_dokter_uuid;
 
             if (statusRj === 1 || statusRj === 2) dataRJ.statusRj = 3;
-
-            //* Update Status Appointment Mobile
-            try {
-                const appointment = await getAppointmentMobile.get('/');
-                const data = appointment.data.payload;
-
-                const result = data.find(item => item.no_rm === patient.noRm && item.faskes_uuid === faskesUuid && item.kode_booking === existingRegist.kodeBooking);
-
-                await updateAppointmentMobile.put(`/${result.uuid}`, {
-                    status: 2
-                });
-            }catch(error){
-                console.error("Error membuat appointment:", error);
-            }
             
             const updatedRegist = await existingRegist.update(dataRJ, { transaction: t });
 
@@ -604,81 +622,51 @@ export default class RawatJalanRepository {
         return await this.getOne(update);
     }
 
-    static async updateMobile(uuid, data, faskesUuid) {
-        const update = await sequelizeInstance.transaction(async (t) => {
-            data = convertSnakeToCamel(data);
+    static async getPemeriksaanDokterMobile(uuid, args){
 
-            const appointment = await getAppointmentMobile.get("/");
-            const appointmentData = appointment.data.payload.find((item) => item.uuid === uuid && item.faskes_uuid === faskesUuid);
-
-            console.log("Appointment Data:", appointmentData);
-
-            const existingRegist = await RawatJalanModel.findOne({
-                where: {
-                    noRm: appointmentData.no_rm,
-                    faskesUuid: appointmentData.faskes_uuid,
-                    kodeBooking: appointmentData.kode_booking,
-                    deletedAt: null,
-                },
-                transaction: t,
-            });
-
-            if (!existingRegist) throw new NotfoundException("Rawat Jalan tidak ditemukan");
-
-            const jadwalDokter = await JadwalDokterRepository.findJadwalDokterUuidMobile(faskesUuid, data.jadwalDokterUuid);
-            
-            console.log("Regist ada:", existingRegist);
-            data.patientData.noRm = existingRegist.dataValues.noRm;
-            const patient = await PatientRepository.registPatientMobile(data.patientData, faskesUuid, t);
-            if (!patient) throw new Error("Gagal mengupdate pasien");
-
-            const dataRJ = {
-                patientUuid: patient.uuid,
-                name: patient.name,
-                noRm: patient.noRm,
-                birthDetailUuid: patient.birthDetailUuid,
-                gender: patient.gender,
-                practitionerUuid: jadwalDokter.practitionerUuid,
-                maternity: data.maternity,
-                note: data.note,
-                lokasiUuid: jadwalDokter.lokasiUuid,
-                complaint: data.complaint,
-                platform: "MOBILE",
-                paymentMethod: data.paymentMethod === "TUNAI" ? 1 : 2,
-                jadwalDokterUuid: jadwalDokter.jadwal_dokter_uuid,
-                jadwalPeriksa: data.jadwalPeriksa,
-                noAntrianAdmisi: data.noAntrianAdmisi,
-                noAntrianPoli: data.noAntrianPoli,
-                kodeBooking: data.kodeBooking,
-            };
-
-            const { statusRj } = existingRegist;
-
-            if (statusRj === 0) throw new BadRequestException("Data sudah dibatalkan");
-            if (statusRj >= 4) throw new BadRequestException("Data telah diproses");
-
-            const updatedRegist = await existingRegist.update(dataRJ, { transaction: t });
-
-            //* Buat Pemanggilan antrian
-            await AntrianCallRepository.createAntrianCallMobile(data, patient, updatedRegist, faskesUuid);
-
-            eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
-                tgl_registrasi: updatedRegist.tanggalDaftar,
-                noreg: updatedRegist.noReg,
-                no_pelayanan: updatedRegist.noPelayanan,
-                practitioner_uuid: updatedRegist.practitionerUuid,
-                jenis_kunjungan: "RJ",
-                patient_uuid: patient.uuid,
-                lokasi_uuid: updatedRegist.lokasiUuid,
-                payment_method: data.paymentMethod === "TUNAI" ? 1 : 2,
-            });
-
-            return updatedRegist.dataValues.uuid;
+        const filter = ({
+            faskesUuid: args.faskes_uuid,
+            practitionerUuid: uuid,
+            statusRj: { [Op.not]: 0 },
         });
 
-        return this.getOne(update);
-    }
+        if (args.tanggal) {
+            const startOfDay = moment(args.tanggal).startOf('day').unix();
+            const endOfDay = moment(args.tanggal).endOf('day').unix();
+            filter.jadwalPeriksa = { [Op.between]: [startOfDay, endOfDay] };
+        }
 
+        if (args.antrian) filter.statusRj = { [Op.in]: [1,2,3] };
+
+        if (args.diperiksa) filter.statusRj = { [Op.in]: [4] };
+
+        if (args.selesai) filter.statusRj = { [Op.in]: [5] };
+
+        return await RawatJalanModel.findAll({
+            where: filter,
+            include: [
+                {
+                    model: PatientModel,
+                    as: "patient",
+                    required: true,
+                    attributes: [ "uuid", "name" ]
+                },
+                {
+                    model: LokasiModel,
+                    as: "lokasi",
+                    required: true,
+                    attributes: [ "uuid", "name" ]
+                },
+                {
+                    model: JadwalDokterModel,
+                    as: "jadwal_dokter",
+                    required: true,
+                    attributes: [ "uuid", "start_time", "end_time", "day" ]
+                },
+            ],
+            attributes: [ "uuid" , "practitioner_uuid" , "status_rj", "jadwal_periksa" ]
+        });
+    }
 
     static async updateFarmasi(uuid, data) {
         const user = Context.get(CTX_AUTHOR);
@@ -736,21 +724,18 @@ export default class RawatJalanRepository {
 
                 //* Update Status Appointment Mobile
                 try {
-                    const appointment = await getAppointmentMobile.get('/');
-                    const data = appointment.data.payload;
-
                     for (const rj of rawatJalan) {
                         let patient = rj.patient.dataValues;
 
-                        const result = data.find(item => item.no_rm === patient.no_rm && item.faskes_uuid === user.faskesUuid
-                            && item.kode_booking === rj.kodeBooking);
-
-                        await updateAppointmentMobile.put(`/${result.uuid}`, {
-                            status: 0
-                        });
+                        console.log("Rawat Jalan Platform:", patient);
+                        if (rj.platform === "MOBILE") {
+                            await publishAppointmentCancel({
+                                faskesUuid: user.faskesUuid,
+                                kodeBooking: rj.kodeBooking,
+                                noRm: patient.no_rm,
+                            });
+                        }
                     }
-
-                    
                 }catch(error){
                     console.error("Error membuat appointment:", error);
                 }

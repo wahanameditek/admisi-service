@@ -146,37 +146,45 @@ const generateNoReg = async (jadwalPeriksa = null, faskesUuidMobile = null) => {
 };
 
 const generateNoPelayanan = async (service, jadwalPeriksa = null, faskesUuidMobile = null) => {
-    let date, startOfDay, endOfDay, count;
     const faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR)?.faskesUuid;
+    let dateMoment;
 
-    const { model, prefix } = {
-        'IGD': { model: InstalasiGawatDaruratModel, prefix: 'IGD' },
-        'RI': { model: RawatInapModel, prefix: 'RI' },
-        'RJ': { model: RawatJalanModel, prefix: 'RJ' }
-    }[service] || {};
-
-    if (!model) throw new Error('Service not found');
-
-    if (model === RawatJalanModel){
-        date = moment.unix(jadwalPeriksa).format('YYMMDD');
-        startOfDay = moment.unix(jadwalPeriksa).startOf('day').unix();
-        endOfDay = moment.unix(jadwalPeriksa).endOf('day').unix();
-
-        count = await model.count({
-            where: { faskesUuid, jadwalPeriksa: { [Op.between]: [startOfDay, endOfDay] } }
-        });
-    }else {
-        date = moment().format('YYMMDD');
-        startOfDay = moment().startOf('day').unix();
-        endOfDay = moment().endOf('day').unix();
-
-        count = await model.count({
-            where: { faskesUuid, tanggalDaftar: { [Op.between]: [startOfDay, endOfDay] } }
-        });
+    if (jadwalPeriksa !== null) {
+        dateMoment = moment.unix(jadwalPeriksa);
+    } else {
+        dateMoment = moment();
     }
 
-    return `${prefix}${date}${(count + 1).toString().padStart(4, '0')}`;
+    const date = dateMoment.format('YYMMDD');
+    const startOfDay = dateMoment.startOf('day').unix();
+    const endOfDay = dateMoment.endOf('day').unix();
+
+    const serviceConfig = {
+        'IGD': { model: InstalasiGawatDaruratModel, tanggalField: 'tanggalDaftar', prefix: 'IGD' },
+        'RI': { model: RawatInapModel, tanggalField: 'tanggalDaftar', prefix: 'RI' },
+        'RJ': { model: RawatJalanModel, tanggalField: 'jadwalPeriksa', prefix: 'RJ' }
+    }[service];
+
+    if (!serviceConfig) throw new Error('Invalid service type');
+
+    const { model, tanggalField, prefix } = serviceConfig;
+
+    const listModel = [
+        { model: InstalasiGawatDaruratModel, tanggal: 'tanggalDaftar' },
+        { model: RawatInapModel, tanggal: 'tanggalDaftar' },
+        { model: RawatJalanModel, tanggal: 'jadwalPeriksa' }
+    ];
+
+    const count = await model.count({
+        where: {
+            faskesUuid,
+            [tanggalField]: { [Op.between]: [startOfDay, endOfDay] }
+        }
+    }) + 1;
+
+    return `${prefix}${date}${count.toString().padStart(4, '0')}`;
 };
+
 
 const generateBookingCode = (length = 6) => {
     const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';

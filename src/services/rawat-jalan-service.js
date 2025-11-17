@@ -19,8 +19,8 @@ export class RawatJalanService {
         return await RawatJalanRepository.getAll(args, faskesUuidMobile);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
-        return await RawatJalanRepository.getRawatJalanToday(faskesUuidMobile);
+    static async getRawatJalanToday(faskesUuidMobile, args) {
+        return await RawatJalanRepository.getRawatJalanToday(faskesUuidMobile, args);
     }
 
     static async registRawatJalan(data) {
@@ -85,13 +85,11 @@ export class RawatJalanService {
         return result;
     }
 
-    static async updateRawatJalanMobile(uuid, data, faskesUuid) {
-        const validData = ZodValidator.validate(RawatJalanValidation.RAJAL_MOBILE_VALIDATOR, data);
-        if (!validData) throw new BadRequestException("Bad Request");
-        
-        const result = await RawatJalanRepository.updateMobile(uuid, validData, faskesUuid);
-        if (!result) throw new Error("Gagal melakukan update rawat jalan mobile");
-
+    static async getPemeriksaanDokterMobile(uuid, args){
+        if (!args.faskes_uuid) throw new BadRequestException("Perlu filter faskes_uuid");
+        // if (!args.tanggal) throw new BadRequestException("Perlu filter tanggal");
+        const result = await RawatJalanRepository.getPemeriksaanDokterMobile(uuid, args);
+        if(!result) throw new BadRequestException("Data not found");
         return result;
     }
 

@@ -1,7 +1,7 @@
 'use strict';
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import PatientRepository from "./patient-repository.js";
 import {convertSnakeToCamel, generateNoPelayanan, generateNoReg} from "../helper/utility.js";
 import moment from "moment";
@@ -284,7 +284,7 @@ export default class InstallasiGawatDaruratRepository {
                         as: "practitioner",
                         required: true,
                         where: {deletedAt: {[Op.is]: null}},
-                        attributes: ["uuid"],
+                        attributes: ["uuid", "sip"],
                         include: [
                             {
                                 model: PegawaiModel,
@@ -297,7 +297,7 @@ export default class InstallasiGawatDaruratRepository {
                     }
                 ],
                 attributes: [
-                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
+                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
                 ]
             });
             if (!igd) throw new NotfoundException("IGD not found");
@@ -374,7 +374,20 @@ export default class InstallasiGawatDaruratRepository {
             tanggalDaftar: {
                 [Op.between]: [args.start_date, args.end_date]
             },
-            dischargeDate: {[Op.is]: null}
+        }
+        
+        //* filter untuk modul pelayanan IGD
+        if(args.status){
+            if(parseInt(args.status) === 1){
+                    //* Pelayanan
+                filter.statusIgd = {[Op.in]: [0, 1]};
+            }else if(parseInt(args.status) === 0){
+                    //* Discharge
+                filter.statusIgd = {[Op.in]: [2]};
+            }else if (parseInt(args.status) === 2){
+                    //* Semua status
+                filter.statusIgd = {[Op.in]: [0, 1, 2]};
+            }
         }
 
         if (args.payment_method) filter.paymentMethod = args.payment_method;
@@ -434,7 +447,7 @@ export default class InstallasiGawatDaruratRepository {
                 },
             ],
             attributes: [
-                "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "without_identity",  "payment_method", "status_igd", "kondisi_pasien_pulang", "rekam_medis_uuid", "no_pelayanan"
+                "uuid", "no_reg", "no_rm", "tanggal_daftar", "discharge_date", "tanggal_dirawat", "without_identity",  "payment_method", "status_igd", "kondisi_pasien_pulang", "rekam_medis_uuid", "no_pelayanan"
             ]
         }
 

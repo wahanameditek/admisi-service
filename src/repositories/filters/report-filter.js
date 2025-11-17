@@ -1,6 +1,6 @@
 import { commonFilterPelayanan, commonFilterReport } from "./common-filter.js";
 import { Op } from "sequelize";
-import sequelizeInstance from "../../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export function kunjunganReportFilter({faskesUuid, args = {}, options = {}}) {
     const filter = commonFilterReport({
