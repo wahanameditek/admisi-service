@@ -446,7 +446,8 @@ export default class RawatInapRepository {
             "no_spri",
             "no_pelayanan",
             "tanggal_dirawat",
-            "discharge_date"
+            "discharge_date",
+            "rekam_medis_uuid"
             ],
             });
 
