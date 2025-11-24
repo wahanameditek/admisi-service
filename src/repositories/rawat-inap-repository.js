@@ -257,7 +257,7 @@ export default class RawatInapRepository {
                     admissionUuid: rawatInap.uuid,
                     monitoringRuanganUuid: rawatInap.monitoringRoomUuid,
                 });
-            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi !== 2) {
+            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi >= 3) {
                 throw new DuplicateException("Tidak dapat memperbarui tempat tidur, status Rawat Inap sedang diproses");
             }
 
@@ -276,6 +276,7 @@ export default class RawatInapRepository {
                 note: data.note,
                 complaint: data.complaint,
                 multipleBirth: data.multipleBirth,
+                statusRi: 3,
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 monitoringRoomUuid: data.monitoringRoomUuid || rawatInap.monitoringRoomUuid,
                 practitionerUuid: practitioner.uuid,
@@ -295,21 +296,23 @@ export default class RawatInapRepository {
                 }, transaction)
             }
 
-            await newBornRepository.upsertNewBorn(
-              {
-                identifier_mom: patient.identity,
-                name_mom: patient.motherName,
-                name_baby: patient.name,
-                no_rm_baby: patient.noRm,
-                birth_detail_uuid: patient.birthDetailUuid,
-                birth_time_baby: data.patientData.birth_time,
-                gender_baby: patient.gender,
-                multiple_birth: data.multipleBirth,
-                address_uuid: updatedPatient.address.uuid,
-                status: true,
-              },
-              transaction
-            );
+            if (data.patientData.is_new_born) {
+                await newBornRepository.upsertNewBorn(
+                    {
+                    identifier_mom: patient.identity,
+                    name_mom: patient.motherName,
+                    name_baby: patient.name,
+                    no_rm_baby: patient.noRm,
+                    birth_detail_uuid: patient.birthDetailUuid,
+                    birth_time_baby: data.patientData.birth_time,
+                    gender_baby: patient.gender,
+                    multiple_birth: data.multipleBirth,
+                    address_uuid: updatedPatient.address.uuid,
+                    status: true,
+                    },
+                    transaction
+                );
+            }
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: rawatInap.tanggalDaftar,
@@ -443,7 +446,8 @@ export default class RawatInapRepository {
             "no_spri",
             "no_pelayanan",
             "tanggal_dirawat",
-            "discharge_date"
+            "discharge_date",
+            "rekam_medis_uuid"
             ],
             });
 
