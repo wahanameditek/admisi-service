@@ -209,7 +209,19 @@ export default class RawatInapRepository {
                     transaction: transaction,
                     validate: false
                 });
+
+                eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
+                    tgl_registrasi: registRI.tanggalDaftar,
+                    noreg: registRI.noReg,
+                    practitioner_uuid: practitioner.uuid,
+                    no_pelayanan: registRI.noPelayanan,
+                    jenis_kunjungan: "RI",
+                    patient_uuid: data.dataValues.patientUuid,
+                    payment_method: data.dataValues.paymentMethod,
+                });
+
                 console.log("registRI", registRI);
+
                 return registRI
 
             });
