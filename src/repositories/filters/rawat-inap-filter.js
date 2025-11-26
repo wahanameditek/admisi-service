@@ -36,7 +36,7 @@ export default function rawatInapFilter({faskesUuid, args = {}, options = {}}) {
         filter[Op.and] = {
             [Op.or]: roomArray.map(room =>
                 sequelizeInstance.where(
-                    sequelizeInstance.col('monitoring_room.room.name'),
+                    sequelizeInstance.col('ruangan.name'),
                     { [Op.iLike]: `%${room}%` }
                 )
             )
