@@ -291,6 +291,7 @@ export default class RawatInapRepository {
                 complaint: data.complaint,
                 multipleBirth: data.multipleBirth,
                 statusRi: 3,
+                tanggalDirawat: moment().unix(),
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 lokasiUuid: bedData.dataValues.room_uuid,
                 monitoringRoomUuid: data.monitoringRoomUuid || rawatInap.monitoringRoomUuid,
