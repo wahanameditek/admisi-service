@@ -19,13 +19,13 @@ export default function rawatInapFilter({faskesUuid, args = {}, options = {}}) {
     if(args.status){
         if(parseInt(args.status) === 1){
                 //* Dirawat
-            filter.statusRi = {[Op.in]: [0, 1, 3]};
+            filter.statusRi = {[Op.in]: [1, 3]};
         }else if(parseInt(args.status) === 0){
                 //* Discharge
             filter.statusRi = {[Op.in]: [4]};
         }else if (parseInt(args.status) === 2){
                 //* Semua status
-            filter.statusRi = {[Op.in]: [0, 1, 3, 4]};
+            filter.statusRi = {[Op.in]: [1, 3, 4]};
         }
     }
 
@@ -36,7 +36,7 @@ export default function rawatInapFilter({faskesUuid, args = {}, options = {}}) {
         filter[Op.and] = {
             [Op.or]: roomArray.map(room =>
                 sequelizeInstance.where(
-                    sequelizeInstance.col('monitoring_room.room.name'),
+                    sequelizeInstance.col('ruangan.name'),
                     { [Op.iLike]: `%${room}%` }
                 )
             )

@@ -297,7 +297,7 @@ export default class InstallasiGawatDaruratRepository {
                     }
                 ],
                 attributes: [
-                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
+                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan", "rekam_medis_uuid",
                 ]
             });
             if (!igd) throw new NotfoundException("IGD not found");
@@ -380,13 +380,13 @@ export default class InstallasiGawatDaruratRepository {
         if(args.status){
             if(parseInt(args.status) === 1){
                     //* Pelayanan
-                filter.statusIgd = {[Op.in]: [0, 1]};
+                filter.statusIgd = {[Op.in]: [1]};
             }else if(parseInt(args.status) === 0){
                     //* Discharge
                 filter.statusIgd = {[Op.in]: [2]};
             }else if (parseInt(args.status) === 2){
                     //* Semua status
-                filter.statusIgd = {[Op.in]: [0, 1, 2]};
+                filter.statusIgd = {[Op.in]: [1, 2]};
             }
         }
 
