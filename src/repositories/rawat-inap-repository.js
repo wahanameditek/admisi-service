@@ -124,6 +124,7 @@ export default class RawatInapRepository {
                 multipleBirth: data.multipleBirth,
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 monitoringRoomUuid: bedData.dataValues.uuid,
+                lokasiUuid: bedData.dataValues.room_uuid, 
                 statusRi: 3,
                 encounter: "RI",
                 practitionerUuid: practitioner.uuid,
@@ -260,9 +261,10 @@ export default class RawatInapRepository {
             data.patientData.is_new_born = patient.isNewBorn || false;
             const updatedPatient = await PatientRepository.registPatient(data.patientData, transaction);
             if (!updatedPatient) throw new Error("Gagal memperbarui pasien");
+            const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
 
             if (data.monitoringRoomUuid && rawatInap.statusRi === 1) {
-                const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
+                // const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
                 await MonitoringRoomRepository.registPatientToBed(bedData.dataValues.uuid, updatedPatient.uuid, transaction);
                 eventEmitter.emit(HISTORY_BED_CHANNEL, {
                     faskesUuid: faskesUuid,
@@ -289,7 +291,9 @@ export default class RawatInapRepository {
                 complaint: data.complaint,
                 multipleBirth: data.multipleBirth,
                 statusRi: 3,
+                tanggalDirawat: moment().unix(),
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
+                lokasiUuid: bedData.dataValues.room_uuid,
                 monitoringRoomUuid: data.monitoringRoomUuid || rawatInap.monitoringRoomUuid,
                 practitionerUuid: practitioner.uuid,
             }, {
@@ -416,7 +420,14 @@ export default class RawatInapRepository {
                 as: "ruangan",
                 required: false,
                 where: {deletedAt: {[Op.is]: null}},
-                attributes: ["uuid", "code", "name", "class_code", "class_name"]
+                attributes: ["uuid", "code", "name", "class_code", "class_name"],
+                include: {
+                    model: KategoriRuanganModel,
+                    as: "kategori_ruangan",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["uuid", "code", "name"],
+                }
             },
             {
             model: PractitionerModel,

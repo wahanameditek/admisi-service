@@ -79,4 +79,18 @@ export const rawatInapInclude = [
         },
         ],
     },
+    {
+        model: LokasiModel,
+        as: "ruangan",
+        required: false,
+        where: {deletedAt: {[Op.is]: null}},
+        attributes: ["uuid", "code", "name", "class_code", "class_name"],
+        include: {
+            model: KategoriRuanganModel,
+            as: "kategori_ruangan",
+            required: false,
+            where: { deletedAt: { [Op.is]: null } },
+            attributes: ["uuid", "code", "name"],
+        }
+    },
 ]
