@@ -63,6 +63,12 @@ export default class PatientService {
         return LogPelayananRepository.GetHistoryPemeriksaan(uuid, args);
     }
 
+    static async checkNoIdentity(noIdentity, faskesUuid) {
+        const data = await PatientRepository.checkNoIdentity(noIdentity, faskesUuid);
+        if (!data) throw new NotfoundException("Pasien Tidak Ditemukan");
+        return data;
+    }
+
     static async createPatientFile(uuid, data) {
         if (!data.unggah_berkas) throw new BadRequestException("File tidak ditemukan");
         const validData = ZodValidator.validate(PatientValidation.PATIENT_UPLOAD_VALIDATOR, data);
