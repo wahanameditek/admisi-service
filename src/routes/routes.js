@@ -70,6 +70,7 @@ routes.post("/patient", PatientController.create);
 routes.put("/patient/:uuid", PatientController.update);
 routes.delete("/patient/cancel", PatientController.delete);
 routes.get("/patient/history/:uuid", PatientController.getHistoryPatient);
+routes.get("/patient/internal/identity-check", PatientController.checkNoIdentity);
 routes.post("/patient/check-patient/apm", PatientController.checkPatientExist);
 routes.post("/patient/import", PatientController.import);
 routes.get("/download", PatientController.downloadImportFile);
