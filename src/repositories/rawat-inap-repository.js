@@ -186,26 +186,26 @@ export default class RawatInapRepository {
         try {
             const result = await sequelizeInstance.transaction(async (transaction) => {
 
-                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.practitionerUuid);
+                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.targetDokterUuid);
                 if (!practitioner) throw new NotfoundException("Dokter tidak ditemukan");
 
                 const registRI = await RawatInapModel.create({
-                    faskesUuid: data.dataValues.faskesUuid,
-                    noReg: data.dataValues.noReg,
-                    patientUuid: data.dataValues.patientUuid,
-                    name: data.dataValues.name,
-                    noRm: data.dataValues.noRm,
-                    birthDetailUuid: data.dataValues.birthDetailUuid,
-                    gender: data.dataValues.gender,
-                    practitionerUuid: data.practitionerUuid,
+                    faskesUuid: data.faskesUuid,
+                    noReg: data.noReg,
+                    patientUuid: data.patientUuid,
+                    name: data.name,
+                    noRm: data.noRm,
+                    birthDetailUuid: data.birthDetailUuid,
+                    gender: data.gender,
+                    practitionerUuid: data.targetDokterUuid,
                     statusRi: 1,
                     encounter: data.encounter,
-                    paymentMethod: data.dataValues.paymentMethod,
+                    paymentMethod: data.paymentMethod,
                     noSpri:  data.nomorSurat,
-                    tanggalDaftar: data.tanggalDaftar,
-                    lokasiUuid: data.lokasiUuid,
-                    noReg: await generateNoReg(data.tanggalDaftar),
-                    noPelayanan: await generateNoPelayanan('RI', data.tanggalDaftar),
+                    tanggalDaftar: data.targetTanggalDaftar,
+                    lokasiUuid: data.targetLokasi,
+                    noReg: await generateNoReg(data.targetTanggalDaftar),
+                    noPelayanan: await generateNoPelayanan('RI', data.targetTanggalDaftar),
                 }, {
                     transaction: transaction,
                     validate: false
@@ -217,8 +217,8 @@ export default class RawatInapRepository {
                     practitioner_uuid: practitioner.uuid,
                     no_pelayanan: registRI.noPelayanan,
                     jenis_kunjungan: "RI",
-                    patient_uuid: data.dataValues.patientUuid,
-                    payment_method: data.dataValues.paymentMethod,
+                    patient_uuid: data.patientUuid,
+                    payment_method: data.paymentMethod,
                 });
 
                 console.log("registRI", registRI);
