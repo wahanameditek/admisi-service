@@ -31,6 +31,7 @@ import {
 } from "@adameds/model-sdk/datamaster";
 import Pagination from "../helper/pagination.js";
 import newBornRepository from "./newborn-repository.js";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class InstallasiGawatDaruratRepository {
     static async registIGD(data) {
@@ -78,16 +79,14 @@ export default class InstallasiGawatDaruratRepository {
             
             const resultIgd = await InstalasiGawatDaruratModel.create({...commonIgdData, ...additionalData}, {transaction});
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: resultIgd.patientUuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: resultIgd.noReg,
-                    admissionType: 2
-                },transaction)
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: resultIgd.patientUuid,
+                noReg: resultIgd.noReg,
+                admissionType: 2
+            }, transaction);
             
             if (data.isNewborn) {
                 await newBornRepository.upsertNewBorn({
@@ -201,16 +200,14 @@ export default class InstallasiGawatDaruratRepository {
 
                 const resultIgd = await igd.update({ ...commonData, ...additionalData }, { transaction });
 
-                if (data.paymentMethod === 'ASURANSI') {
-                    await InsuranceAdmissionRepository.AsuransiPelayanan({
-                        patientUuid: resultIgd.patientUuid,
-                        penjaminUuid: data.insurance.penjamin_uuid,
-                        accountNumber: data.insurance.account_number,
-                        classEntitle: data.insurance.class_entitle,
-                        noReg: resultIgd.noReg,
-                        admissionType: 2
-                    }, transaction);
-                }
+                //* Create Akun penjamin (TUNAI / ASURANSI)
+                await InsuranceAdmissionService.createInsuranceAdmission({
+                    paymentMethod: data.paymentMethod,
+                    insuranceData: data.insurance, 
+                    patientUuid: resultIgd.patientUuid,
+                    noReg: resultIgd.noReg,
+                    admissionType: 2
+                }, transaction);
 
                 if (data.isNewborn) {
                     await newBornRepository.upsertNewBorn({

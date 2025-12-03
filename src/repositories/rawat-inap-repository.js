@@ -44,6 +44,7 @@ import { rawatInapInclude } from "./include/rawat-inap-include.js";
 import { keperawatanInapFilter } from "./filters/report-filter.js";
 import { keperawatanInapInclude } from "./include/report-include.js";
 import dayjs from "dayjs";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class RawatInapRepository {
     static async getAll(args) {
@@ -134,16 +135,14 @@ export default class RawatInapRepository {
                 returning: true
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: registRI.noReg,
-                    admissionType: 3,
-                }, transaction);
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: registRI.noReg,
+                admissionType: 3
+            }, transaction);
 
             await newBornRepository.upsertNewBorn({
                 identifier_mom: patient.identity,
@@ -301,16 +300,14 @@ export default class RawatInapRepository {
                 transaction
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: updatedPatient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: updatedRawatInap.noReg,
-                    admissionType: 3,
-                }, transaction)
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: updatedPatient.uuid,
+                noReg: updatedRawatInap.noReg,
+                admissionType: 3
+            }, transaction);
 
             if (data.patientData.is_new_born) {
                 await newBornRepository.upsertNewBorn(

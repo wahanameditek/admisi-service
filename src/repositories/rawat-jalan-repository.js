@@ -30,6 +30,7 @@ import { rawatJalanInclude } from "./include/rawat-jalan-include.js";
 import dayjs from "dayjs";
 import redis from "../configurations/redis-instance.js";
 import { publishAppointmentCancel, publishAppointmentCheckin } from "../helper/redis-publisher.js";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class RawatJalanRepository {
     /**
@@ -229,16 +230,14 @@ export default class RawatJalanRepository {
             //* Buat data Pemanggilan antrian
             await AntrianCallRepository.createAntrianCall(data, patient, regist);
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: regist.noReg,
-                    admissionType: 1,
-                }, t);
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: regist.noReg,
+                admissionType: 1
+            }, t);
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: regist.tanggalDaftar,
@@ -591,19 +590,14 @@ export default class RawatJalanRepository {
             
             const updatedRegist = await existingRegist.update(dataRJ, { transaction: t });
 
-            if (data.paymentMethod === "ASURANSI") {
-                await InsuranceAdmissionRepository.AsuransiPelayanan(
-                {
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: updatedRegist.noReg,
-                    admissionType: 1,
-                },
-                t
-                );
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: updatedRegist.noReg,
+                admissionType: 1
+            }, t);
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: updatedRegist.tanggalDaftar,
