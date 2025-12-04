@@ -1,4 +1,4 @@
-import { LogPelayananModel } from "@adameds/model-sdk/pelayanan";
+import { InsuranceAdmissionModel, LogPelayananModel } from "@adameds/model-sdk/pelayanan";
 import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { Context } from "../middlewares/context.js";
 import { Op } from "sequelize";
@@ -7,6 +7,7 @@ import sequelizeInstace from "@adameds/model-sdk/instance";
 import { InsuranceAccountModel, PatientModel } from "@adameds/model-sdk/admisi";
 import { buildRekap, generateUnixRange } from "../helper/rekap-helper.js";
 import dayJs from "dayjs";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export default class RekapKunjunganRepository{
     static async getRekapJenisKunjungan(args) {
@@ -220,8 +221,20 @@ export default class RekapKunjunganRepository{
                     model: InsuranceAccountModel,
                     as: "insurance",
                     required: true,
-                    attributes: []
-                }
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: [], 
+                    include: [
+                        {
+                            model: InsuranceAdmissionModel,
+                            as: "insurance_admissions",
+                            required: true,
+                            where: {
+                                noReg: { [Op.eq]: sequelizeInstance.col("LogPelayananModel.noreg") }
+                            },
+                            attributes: []
+                        }
+                    ]
+                },
             },
             attributes: [
                 [sequelizeInstace.col("patient.insurance.name"), "nama_penjamin"],
@@ -277,8 +290,20 @@ export default class RekapKunjunganRepository{
                         model: InsuranceAccountModel,
                         as: "insurance",
                         required: true,
-                        attributes: []
-                    }
+                        where: { deletedAt: { [Op.is]: null } },
+                        attributes: [], 
+                        include: [
+                            {
+                                model: InsuranceAdmissionModel,
+                                as: "insurance_admissions",
+                                required: true,
+                                where: {
+                                    noReg: { [Op.eq]: sequelizeInstance.col("LogPelayananModel.noreg") }
+                                },
+                                attributes: []
+                            }
+                        ]
+                    },
                 }
             ]
         });
