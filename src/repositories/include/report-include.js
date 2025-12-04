@@ -42,18 +42,17 @@ export const kunjunganReportInclude = (args) => [
             {
                 model: InsuranceAccountModel,
                 as: "insurance",
-                required: args.penjamin ? true : false,
+                required: true,
                 where: { deletedAt: { [Op.is]: null }, ...(args.penjamin && { name: { [Op.iLike]: `%${args.penjamin}%` } }) },
                 attributes: ["name", "account_number"],
                 include: [
                     {
                         model: InsuranceAdmissionModel,
                         as: "insurance_admissions",
-                        required: false,
-                        where: sequelizeInstance.where(
-                            sequelizeInstance.col("patient.insurance.insurance_admissions.no_reg"),
-                            { [Op.eq]: sequelizeInstance.col("noreg") }
-                        ),
+                        required: true,
+                        where: {
+                            noReg: { [Op.eq]: sequelizeInstance.col("LogPelayananModel.noreg") }
+                        },
                         attributes: []
                     }
                 ]

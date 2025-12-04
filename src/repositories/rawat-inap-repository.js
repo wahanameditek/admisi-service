@@ -44,6 +44,7 @@ import { rawatInapInclude } from "./include/rawat-inap-include.js";
 import { keperawatanInapFilter } from "./filters/report-filter.js";
 import { keperawatanInapInclude } from "./include/report-include.js";
 import dayjs from "dayjs";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class RawatInapRepository {
     static async getAll(args) {
@@ -134,16 +135,14 @@ export default class RawatInapRepository {
                 returning: true
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: registRI.noReg,
-                    admissionType: 3,
-                }, transaction);
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: registRI.noReg,
+                admissionType: 3
+            }, transaction);
 
             await newBornRepository.upsertNewBorn({
                 identifier_mom: patient.identity,
@@ -186,26 +185,26 @@ export default class RawatInapRepository {
         try {
             const result = await sequelizeInstance.transaction(async (transaction) => {
 
-                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.practitionerUuid);
+                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.targetDokterUuid);
                 if (!practitioner) throw new NotfoundException("Dokter tidak ditemukan");
 
                 const registRI = await RawatInapModel.create({
-                    faskesUuid: data.dataValues.faskesUuid,
-                    noReg: data.dataValues.noReg,
-                    patientUuid: data.dataValues.patientUuid,
-                    name: data.dataValues.name,
-                    noRm: data.dataValues.noRm,
-                    birthDetailUuid: data.dataValues.birthDetailUuid,
-                    gender: data.dataValues.gender,
-                    practitionerUuid: data.practitionerUuid,
+                    faskesUuid: data.faskesUuid,
+                    noReg: data.noReg,
+                    patientUuid: data.patientUuid,
+                    name: data.name,
+                    noRm: data.noRm,
+                    birthDetailUuid: data.birthDetailUuid,
+                    gender: data.gender,
+                    practitionerUuid: data.targetDokterUuid,
                     statusRi: 1,
                     encounter: data.encounter,
-                    paymentMethod: data.dataValues.paymentMethod,
+                    paymentMethod: data.paymentMethod,
                     noSpri:  data.nomorSurat,
-                    tanggalDaftar: data.tanggalDaftar,
-                    lokasiUuid: data.lokasiUuid,
-                    noReg: await generateNoReg(data.tanggalDaftar),
-                    noPelayanan: await generateNoPelayanan('RI', data.tanggalDaftar),
+                    tanggalDaftar: data.targetTanggalDaftar,
+                    lokasiUuid: data.targetLokasi,
+                    noReg: await generateNoReg(data.targetTanggalDaftar),
+                    noPelayanan: await generateNoPelayanan('RI', data.targetTanggalDaftar),
                 }, {
                     transaction: transaction,
                     validate: false
@@ -217,8 +216,8 @@ export default class RawatInapRepository {
                     practitioner_uuid: practitioner.uuid,
                     no_pelayanan: registRI.noPelayanan,
                     jenis_kunjungan: "RI",
-                    patient_uuid: data.dataValues.patientUuid,
-                    payment_method: data.dataValues.paymentMethod,
+                    patient_uuid: data.patientUuid,
+                    payment_method: data.paymentMethod,
                 });
 
                 console.log("registRI", registRI);
@@ -301,16 +300,14 @@ export default class RawatInapRepository {
                 transaction
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: updatedPatient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: updatedRawatInap.noReg,
-                    admissionType: 3,
-                }, transaction)
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: updatedPatient.uuid,
+                noReg: updatedRawatInap.noReg,
+                admissionType: 3
+            }, transaction);
 
             if (data.patientData.is_new_born) {
                 await newBornRepository.upsertNewBorn(
