@@ -3,7 +3,7 @@ import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {
     RiwayatRuanganModel
 } from "@adameds/model-sdk/pelayanan";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export default class RiwayatRuanganRepository{
     static async addHistory(data, transaction = null) {

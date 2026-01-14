@@ -1,12 +1,13 @@
-import { LogPelayananModel } from "@adameds/model-sdk/pelayanan";
+import { InsuranceAdmissionModel, LogPelayananModel } from "@adameds/model-sdk/pelayanan";
 import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { Context } from "../middlewares/context.js";
 import { Op } from "sequelize";
 import { PegawaiModel, PenjaminModel, PractitionerModel } from "@adameds/model-sdk/datamaster";
-import sequelizeInstace from "../configurations/sequelize-instance.js";
+import sequelizeInstace from "@adameds/model-sdk/instance";
 import { InsuranceAccountModel, PatientModel } from "@adameds/model-sdk/admisi";
 import { buildRekap, generateUnixRange } from "../helper/rekap-helper.js";
 import dayJs from "dayjs";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 
 export default class RekapKunjunganRepository{
     static async getRekapJenisKunjungan(args) {
@@ -15,7 +16,7 @@ export default class RekapKunjunganRepository{
         const filter = {
             faskesUuid,
             status: true,
-            tglRegistrasi: {
+            dischargeDate: {
                 [Op.gte]: args.start_date,
                 [Op.lte]: args.end_date,
             },
@@ -30,10 +31,10 @@ export default class RekapKunjunganRepository{
             where: { ...filter },
             attributes: [
                 "jenis_kunjungan",
-                [sequelizeInstace.fn("TO_CHAR",sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")),"YYYY-MM-DD"), "tanggal"],
+                [sequelizeInstace.fn("TO_CHAR",sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")),"YYYY-MM-DD"), "tanggal"],
                 [sequelizeInstace.fn("COUNT", sequelizeInstace.col("uuid")), "total_harian"],
             ],
-            group: ["jenis_kunjungan",  [sequelizeInstace.fn("TO_CHAR",sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")),"YYYY-MM-DD")]],
+            group: ["jenis_kunjungan",  [sequelizeInstace.fn("TO_CHAR",sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")),"YYYY-MM-DD")]],
                 order: [["jenis_kunjungan", "ASC"]],
                 raw: true,
         });
@@ -58,8 +59,10 @@ export default class RekapKunjunganRepository{
 
         if (args.jenis_kunjungan) {
             const filterKeys = args.jenis_kunjungan.split(",").map((x) => x.trim());
-            allLogKeys = logMaster.filter((p) => filterKeys.includes(p))
-        }
+            allLogKeys = logMaster
+                .filter((p) => filterKeys.includes(p.jenis_kunjungan))
+                .map((p) => p.jenis_kunjungan);
+        } 
 
         const allDates = generateUnixRange(startUnix, endUnix);
 
@@ -77,8 +80,8 @@ export default class RekapKunjunganRepository{
         const filter = {
             faskesUuid,
             status: true,
-                //* Filter Tanggal Registrasi
-            tglRegistrasi: {
+                //* Filter Tanggal discharge
+            dischargeDate: {
                 [Op.between]: [args.start_date, args.end_date],
             },
         }
@@ -111,13 +114,13 @@ export default class RekapKunjunganRepository{
             },
             attributes: [
                 [sequelizeInstace.col("practitioner.pegawai.name"), "nama_dokter"],
-                [sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")), "YYYY-MM-DD"), "tanggal"],
+                [sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")), "YYYY-MM-DD"), "tanggal"],
                 [sequelizeInstace.fn("COUNT", sequelizeInstace.col(`LogPelayananModel.uuid`)), "total_harian"],
             ],
             group: [
                 sequelizeInstace.col("practitioner.uuid"),
                 sequelizeInstace.col("practitioner.pegawai.uuid"),
-                sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")), "YYYY-MM-DD")
+                sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")), "YYYY-MM-DD")
             ],
             raw: true,
         });
@@ -189,8 +192,8 @@ export default class RekapKunjunganRepository{
         const filter = {
             faskesUuid,
             status: true,
-                //* Filter Tanggal Registrasi
-            tglRegistrasi: {
+                //* Filter Tanggal discharge
+            dischargeDate: {
                 [Op.between]: [args.start_date, args.end_date],
             },
         }
@@ -218,17 +221,29 @@ export default class RekapKunjunganRepository{
                     model: InsuranceAccountModel,
                     as: "insurance",
                     required: true,
-                    attributes: []
-                }
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: [], 
+                    include: [
+                        {
+                            model: InsuranceAdmissionModel,
+                            as: "insurance_admissions",
+                            required: true,
+                            where: {
+                                noReg: { [Op.eq]: sequelizeInstance.col("LogPelayananModel.noreg") }
+                            },
+                            attributes: []
+                        }
+                    ]
+                },
             },
             attributes: [
                 [sequelizeInstace.col("patient.insurance.name"), "nama_penjamin"],
-                [sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")), "YYYY-MM-DD"), "tanggal"],
+                [sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")), "YYYY-MM-DD"), "tanggal"],
                 [sequelizeInstace.fn("COUNT", sequelizeInstace.col(`LogPelayananModel.uuid`)), "total_harian"],
             ],
             group: [
                 sequelizeInstace.col("patient.insurance.name"),
-                sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("tgl_registrasi")), "YYYY-MM-DD")
+                sequelizeInstace.fn("TO_CHAR", sequelizeInstace.fn("TO_TIMESTAMP", sequelizeInstace.col("discharge_date")), "YYYY-MM-DD")
             ],
             raw: true,
         });
@@ -275,8 +290,20 @@ export default class RekapKunjunganRepository{
                         model: InsuranceAccountModel,
                         as: "insurance",
                         required: true,
-                        attributes: []
-                    }
+                        where: { deletedAt: { [Op.is]: null } },
+                        attributes: [], 
+                        include: [
+                            {
+                                model: InsuranceAdmissionModel,
+                                as: "insurance_admissions",
+                                required: true,
+                                where: {
+                                    noReg: { [Op.eq]: sequelizeInstance.col("LogPelayananModel.noreg") }
+                                },
+                                attributes: []
+                            }
+                        ]
+                    },
                 }
             ]
         });

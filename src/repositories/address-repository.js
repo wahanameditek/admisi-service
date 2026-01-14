@@ -1,7 +1,7 @@
 import {
     AddressModel
 } from "@adameds/model-sdk/setting";
-import SequelizeInstance from "../configurations/sequelize-instance.js";
+import SequelizeInstance from "@adameds/model-sdk/instance";
 import {Op} from "sequelize";
 
 export default class AddressRepository {

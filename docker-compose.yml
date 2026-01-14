@@ -14,10 +14,8 @@ services:
       DATAMASTER_SERVICE_URL: ${DATAMASTER_SERVICE_URL}
       INFISICAL_TOKEN: ${INFISICAL_TOKEN}
       API_KEY_CHECK_NORM: ${API_KEY_CHECK_NORM}
-    # volumes:
-    #   - type: bind
-    #     source: /home/engineer/adameds/.env.vault
-    #     target: /adameds-admisi/.env.vault
+      BASE_URL_API_ANTRIAN: ${BASE_URL_API_ANTRIAN}
+      API_KEY_ANTRIAN: ${API_KEY_ANTRIAN}
     networks:
       - admisi
     ports:

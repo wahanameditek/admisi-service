@@ -1,4 +1,4 @@
-import sequelizeInstace from "../configurations/sequelize-instance.js";
+import sequelizeInstace from "@adameds/model-sdk/instance";
 import {
     PatientModel,
     BirthDetailModel

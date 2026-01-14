@@ -57,6 +57,7 @@ routes.delete("/igd/cancel", InstalasiGawatDaruratController.cancelVisitIgd);
 
 // Rawat Inap
 routes.post("/rawat-inap", RawatInapController.regist);
+routes.post("/rawat-inap/spri", RawatInapController.registSpriPatient);
 routes.put("/rawat-inap/:uuid", RawatInapController.update);
 routes.get("/rawat-inap/:uuid", RawatInapController.getDetail);
 routes.get("/rawat-inap", RawatInapController.getAll);
@@ -69,6 +70,7 @@ routes.post("/patient", PatientController.create);
 routes.put("/patient/:uuid", PatientController.update);
 routes.delete("/patient/cancel", PatientController.delete);
 routes.get("/patient/history/:uuid", PatientController.getHistoryPatient);
+routes.get("/patient/internal/identity-check", PatientController.checkNoIdentity);
 routes.post("/patient/check-patient/apm", PatientController.checkPatientExist);
 routes.post("/patient/import", PatientController.import);
 routes.get("/download", PatientController.downloadImportFile);

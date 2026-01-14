@@ -11,6 +11,16 @@ export default class RawatInapController{
         }
     }
 
+    static async registSpriPatient(req, res, next){
+        try{
+            console.log("Masuk sini", req.body);
+            const data = await RawatInapService.registSpriPatient(req.body);
+            return res.status(201).json(successResponse("Rawat Inap Berhasil Dibuat", data));
+        }catch (error) {
+            next(error);
+        }
+    }
+
     static async update(req, res, next){
         try{
             const data = await RawatInapService.update(req.params.uuid, req.body);

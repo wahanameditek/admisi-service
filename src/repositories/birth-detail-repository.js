@@ -1,4 +1,4 @@
-import SequelizeInstance from "../configurations/sequelize-instance.js";
+import SequelizeInstance from "@adameds/model-sdk/instance";
 import {
     BirthDetailModel
 } from "@adameds/model-sdk/admisi";

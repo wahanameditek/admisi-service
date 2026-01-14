@@ -1,4 +1,4 @@
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import PatientRepository from "./patient-repository.js";
 import MonitoringRoomRepository from "./monitoring-room-repository.js";
 import {Context} from "../middlewares/context.js";
@@ -44,6 +44,7 @@ import { rawatInapInclude } from "./include/rawat-inap-include.js";
 import { keperawatanInapFilter } from "./filters/report-filter.js";
 import { keperawatanInapInclude } from "./include/report-include.js";
 import dayjs from "dayjs";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class RawatInapRepository {
     static async getAll(args) {
@@ -57,7 +58,7 @@ export default class RawatInapRepository {
 
         const options = {
             include: rawatInapInclude,
-            attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan"],
+            attributes: ["uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "payment_method", "status_ri", "rekam_medis_uuid", "no_pelayanan", "no_spri"],
         };
 
         const transform = {
@@ -124,6 +125,7 @@ export default class RawatInapRepository {
                 multipleBirth: data.multipleBirth,
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 monitoringRoomUuid: bedData.dataValues.uuid,
+                lokasiUuid: bedData.dataValues.room_uuid, 
                 statusRi: 3,
                 encounter: "RI",
                 practitionerUuid: practitioner.uuid,
@@ -133,16 +135,14 @@ export default class RawatInapRepository {
                 returning: true
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: registRI.noReg,
-                    admissionType: 3,
-                }, transaction);
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: registRI.noReg,
+                admissionType: 3
+            }, transaction);
 
             await newBornRepository.upsertNewBorn({
                 identifier_mom: patient.identity,
@@ -180,6 +180,59 @@ export default class RawatInapRepository {
         return this.getDetail(RI.uuid);
     }
 
+    static async registSpriPatient(data) {
+
+        try {
+            const result = await sequelizeInstance.transaction(async (transaction) => {
+
+                const practitioner = await PractitionerRepository.getPractitionerBy("uuid", data.targetDokterUuid);
+                if (!practitioner) throw new NotfoundException("Dokter tidak ditemukan");
+
+                const registRI = await RawatInapModel.create({
+                    faskesUuid: data.faskesUuid,
+                    noReg: data.noReg,
+                    patientUuid: data.patientUuid,
+                    name: data.name,
+                    noRm: data.noRm,
+                    birthDetailUuid: data.birthDetailUuid,
+                    gender: data.gender,
+                    practitionerUuid: data.targetDokterUuid,
+                    statusRi: 1,
+                    encounter: data.encounter,
+                    paymentMethod: data.paymentMethod,
+                    noSpri:  data.nomorSurat,
+                    tanggalDaftar: data.targetTanggalDaftar,
+                    lokasiUuid: data.targetLokasi,
+                    noReg: await generateNoReg(data.targetTanggalDaftar),
+                    noPelayanan: await generateNoPelayanan('RI', data.targetTanggalDaftar),
+                }, {
+                    transaction: transaction,
+                    validate: false
+                });
+
+                eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
+                    tgl_registrasi: registRI.tanggalDaftar,
+                    noreg: registRI.noReg,
+                    practitioner_uuid: practitioner.uuid,
+                    no_pelayanan: registRI.noPelayanan,
+                    jenis_kunjungan: "RI",
+                    patient_uuid: data.patientUuid,
+                    payment_method: data.paymentMethod,
+                });
+
+                console.log("registRI", registRI);
+
+                return registRI
+
+            });
+
+            return this.getDetail(result.uuid);
+            
+        } catch (error) {
+            console.error("Error regist SPRI patient:");
+            throw error;
+        };
+    }
 
     static async updateRawatInap(uuid, data) {
         const transaction = await sequelizeInstance.transaction();
@@ -207,16 +260,17 @@ export default class RawatInapRepository {
             data.patientData.is_new_born = patient.isNewBorn || false;
             const updatedPatient = await PatientRepository.registPatient(data.patientData, transaction);
             if (!updatedPatient) throw new Error("Gagal memperbarui pasien");
+            const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
 
             if (data.monitoringRoomUuid && rawatInap.statusRi === 1) {
-                const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
+                // const bedData = await MonitoringRoomRepository.getDetailBed(data.monitoringRoomUuid);
                 await MonitoringRoomRepository.registPatientToBed(bedData.dataValues.uuid, updatedPatient.uuid, transaction);
                 eventEmitter.emit(HISTORY_BED_CHANNEL, {
                     faskesUuid: faskesUuid,
                     admissionUuid: rawatInap.uuid,
                     monitoringRuanganUuid: rawatInap.monitoringRoomUuid,
                 });
-            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi !== 2) {
+            } else if (data.monitoringRoomUuid !== rawatInap.monitoringRoomUuid && rawatInap.statusRi >= 3) {
                 throw new DuplicateException("Tidak dapat memperbarui tempat tidur, status Rawat Inap sedang diproses");
             }
 
@@ -235,7 +289,10 @@ export default class RawatInapRepository {
                 note: data.note,
                 complaint: data.complaint,
                 multipleBirth: data.multipleBirth,
+                statusRi: 3,
+                tanggalDirawat: moment().unix(),
                 paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
+                lokasiUuid: bedData.dataValues.room_uuid,
                 monitoringRoomUuid: data.monitoringRoomUuid || rawatInap.monitoringRoomUuid,
                 practitionerUuid: practitioner.uuid,
             }, {
@@ -243,32 +300,32 @@ export default class RawatInapRepository {
                 transaction
             });
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: updatedPatient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: updatedRawatInap.noReg,
-                    admissionType: 3,
-                }, transaction)
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: updatedPatient.uuid,
+                noReg: updatedRawatInap.noReg,
+                admissionType: 3
+            }, transaction);
 
-            await newBornRepository.upsertNewBorn(
-              {
-                identifier_mom: patient.identity,
-                name_mom: patient.motherName,
-                name_baby: patient.name,
-                no_rm_baby: patient.noRm,
-                birth_detail_uuid: patient.birthDetailUuid,
-                birth_time_baby: data.patientData.birth_time,
-                gender_baby: patient.gender,
-                multiple_birth: data.multipleBirth,
-                address_uuid: updatedPatient.address.uuid,
-                status: true,
-              },
-              transaction
-            );
+            if (data.patientData.is_new_born) {
+                await newBornRepository.upsertNewBorn(
+                    {
+                    identifier_mom: patient.identity,
+                    name_mom: patient.motherName,
+                    name_baby: patient.name,
+                    no_rm_baby: patient.noRm,
+                    birth_detail_uuid: patient.birthDetailUuid,
+                    birth_time_baby: data.patientData.birth_time,
+                    gender_baby: patient.gender,
+                    multiple_birth: data.multipleBirth,
+                    address_uuid: updatedPatient.address.uuid,
+                    status: true,
+                    },
+                    transaction
+                );
+            }
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: rawatInap.tanggalDaftar,
@@ -354,23 +411,37 @@ export default class RawatInapRepository {
                     ],
                 },
                 ],
-                },
-                {
-                model: PractitionerModel,
-                as: "practitioner",
+            },
+            {
+                model: LokasiModel,
+                as: "ruangan",
                 required: false,
                 where: {deletedAt: {[Op.is]: null}},
-                attributes: ["uuid"],
-                include: [
-                    {
-                        model: PegawaiModel,
-                        as: "pegawai",
-                        required: false,
-                        where: {deletedAt: {[Op.is]: null}},
-                        attributes: ["first_title", "last_title", ["name", "nama"], "nik"]
-                    }
-                ]
+                attributes: ["uuid", "code", "name", "class_code", "class_name"],
+                include: {
+                    model: KategoriRuanganModel,
+                    as: "kategori_ruangan",
+                    required: false,
+                    where: { deletedAt: { [Op.is]: null } },
+                    attributes: ["uuid", "code", "name"],
                 }
+            },
+            {
+            model: PractitionerModel,
+            as: "practitioner",
+            required: false,
+            where: {deletedAt: {[Op.is]: null}},
+            attributes: ["uuid"],
+            include: [
+                {
+                    model: PegawaiModel,
+                    as: "pegawai",
+                    required: false,
+                    where: {deletedAt: {[Op.is]: null}},
+                    attributes: ["first_title", "last_title", ["name", "nama"], "nik"]
+                }
+            ]
+            }
             ],
             attributes: [
             "uuid",
@@ -394,7 +465,9 @@ export default class RawatInapRepository {
             "monitoring_room_uuid",
             "no_spri",
             "no_pelayanan",
-            "tanggal_dirawat"
+            "tanggal_dirawat",
+            "discharge_date",
+            "rekam_medis_uuid"
             ],
             });
 

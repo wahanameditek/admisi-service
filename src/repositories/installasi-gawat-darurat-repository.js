@@ -1,7 +1,7 @@
 'use strict';
 import {Context} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import PatientRepository from "./patient-repository.js";
 import {convertSnakeToCamel, generateNoPelayanan, generateNoReg} from "../helper/utility.js";
 import moment from "moment";
@@ -31,6 +31,7 @@ import {
 } from "@adameds/model-sdk/datamaster";
 import Pagination from "../helper/pagination.js";
 import newBornRepository from "./newborn-repository.js";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class InstallasiGawatDaruratRepository {
     static async registIGD(data) {
@@ -78,16 +79,14 @@ export default class InstallasiGawatDaruratRepository {
             
             const resultIgd = await InstalasiGawatDaruratModel.create({...commonIgdData, ...additionalData}, {transaction});
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: resultIgd.patientUuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: resultIgd.noReg,
-                    admissionType: 2
-                },transaction)
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: resultIgd.patientUuid,
+                noReg: resultIgd.noReg,
+                admissionType: 2
+            }, transaction);
             
             if (data.isNewborn) {
                 await newBornRepository.upsertNewBorn({
@@ -201,16 +200,14 @@ export default class InstallasiGawatDaruratRepository {
 
                 const resultIgd = await igd.update({ ...commonData, ...additionalData }, { transaction });
 
-                if (data.paymentMethod === 'ASURANSI') {
-                    await InsuranceAdmissionRepository.AsuransiPelayanan({
-                        patientUuid: resultIgd.patientUuid,
-                        penjaminUuid: data.insurance.penjamin_uuid,
-                        accountNumber: data.insurance.account_number,
-                        classEntitle: data.insurance.class_entitle,
-                        noReg: resultIgd.noReg,
-                        admissionType: 2
-                    }, transaction);
-                }
+                //* Create Akun penjamin (TUNAI / ASURANSI)
+                await InsuranceAdmissionService.createInsuranceAdmission({
+                    paymentMethod: data.paymentMethod,
+                    insuranceData: data.insurance, 
+                    patientUuid: resultIgd.patientUuid,
+                    noReg: resultIgd.noReg,
+                    admissionType: 2
+                }, transaction);
 
                 if (data.isNewborn) {
                     await newBornRepository.upsertNewBorn({
@@ -284,7 +281,7 @@ export default class InstallasiGawatDaruratRepository {
                         as: "practitioner",
                         required: true,
                         where: {deletedAt: {[Op.is]: null}},
-                        attributes: ["uuid"],
+                        attributes: ["uuid", "sip"],
                         include: [
                             {
                                 model: PegawaiModel,
@@ -297,7 +294,7 @@ export default class InstallasiGawatDaruratRepository {
                     }
                 ],
                 attributes: [
-                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_daftar", "tanggal_dirawat", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan"
+                    "uuid", "no_reg", "no_rm", "tanggal_daftar", "tanggal_dirawat", "discharge_date", "complaint", "note", "maternity", "payment_method", "status_igd", "newborn", "without_identity", "practitioner_uuid", "no_pelayanan", "rekam_medis_uuid",
                 ]
             });
             if (!igd) throw new NotfoundException("IGD not found");
@@ -380,13 +377,13 @@ export default class InstallasiGawatDaruratRepository {
         if(args.status){
             if(parseInt(args.status) === 1){
                     //* Pelayanan
-                filter.statusIgd = {[Op.in]: [0, 1]};
+                filter.statusIgd = {[Op.in]: [1]};
             }else if(parseInt(args.status) === 0){
                     //* Discharge
                 filter.statusIgd = {[Op.in]: [2]};
             }else if (parseInt(args.status) === 2){
                     //* Semua status
-                filter.statusIgd = {[Op.in]: [0, 1, 2]};
+                filter.statusIgd = {[Op.in]: [1, 2]};
             }
         }
 

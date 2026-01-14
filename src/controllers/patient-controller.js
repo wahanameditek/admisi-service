@@ -62,6 +62,16 @@ export default class PatientController {
         }
     }
 
+    static async checkNoIdentity(req, res, next) {
+        try {
+            const { noIdentity, faskesUuid } = req.query;
+            const patient = await PatientService.checkNoIdentity(noIdentity, faskesUuid);
+            return res.status(200).json(successResponse("Berhasil Menampilkan Pasien", patient));
+        } catch (error) {
+            next(error);
+        }
+    }
+
     static async createPatientFile(req, res, next) {
         try {
             const file = req.files?.unggah_berkas || null;

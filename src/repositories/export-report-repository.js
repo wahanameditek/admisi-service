@@ -6,7 +6,7 @@ import { InsuranceAccountModel } from "@adameds/model-sdk/admisi";
 import { Context } from "../middlewares/context.js";
 import { CTX_AUTHOR } from "../constant/context-constant.js";
 import { Op } from "sequelize";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import { cancelReportFilter, keperawatanInapFilter, kunjunganReportFilter, newBornFilter, statusKamarFilter } from "./filters/report-filter.js";
 import { cancelReportInclude, keperawatanInapInclude, kunjunganReportInclude, newBornInclude, statusKamarInclude } from "./include/report-include.js";
 

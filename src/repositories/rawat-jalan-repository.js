@@ -1,6 +1,6 @@
 import {Op} from "sequelize";
 import Pagination from "../helper/pagination.js";
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import {Context, Context as Ctx} from "../middlewares/context.js";
 import {CTX_AUTHOR} from "../constant/context-constant.js";
 import {
@@ -22,7 +22,7 @@ import {InsuranceAdmissionModel, LogPelayananModel, RawatJalanModel} from "@adam
 import InsuranceAdmissionRepository from "./insurance-admission-repository.js";
 import {eventEmitter} from "../helper/event.js";
 import {LOG_CANCLE_PELAYANAN_CHANNEL, LOG_PELAYANAN_CHANNEL} from "../constant/event-constant.js";
-import { cancelBookingMobile, generateNoAntrian, getAppointmentMobile, updateAppointmentMobile } from "../configurations/axios-instance.js";
+import { generateNoAntrian } from "../configurations/axios-instance.js";
 import DuplicateException from "../exception/duplicate-exception.js";
 import AntrianCallRepository from "./antrian-call-repository.js";
 import rawatJalanFilter from "./filters/rawat-jalan-filter.js";
@@ -30,6 +30,7 @@ import { rawatJalanInclude } from "./include/rawat-jalan-include.js";
 import dayjs from "dayjs";
 import redis from "../configurations/redis-instance.js";
 import { publishAppointmentCancel, publishAppointmentCheckin } from "../helper/redis-publisher.js";
+import InsuranceAdmissionService from "../services/insurance-admission-service.js";
 
 export default class RawatJalanRepository {
     /**
@@ -84,15 +85,24 @@ export default class RawatJalanRepository {
         return await Pagination.init(RawatJalanModel, args, filter, options, transform);
     }
 
-    static async getRawatJalanToday(faskesUuidMobile) {
+    static async getRawatJalanToday(faskesUuidMobile, args) {
         let faskesUuid = faskesUuidMobile || Context.get(CTX_AUTHOR).faskesUuid;
+        let startOfDay, endOfDay;
+
+        if (args.jadwal_periksa) {
+            startOfDay = moment.unix(args.jadwal_periksa).startOf('day').unix();
+            endOfDay = moment.unix(args.jadwal_periksa).endOf('day').unix();
+        }else{
+            startOfDay = moment().startOf('day').unix();
+            endOfDay = moment().endOf('day').unix();
+        }
 
         const count = await RawatJalanModel.count({
             where: {
                 faskesUuid,
-                jadwalPeriksa: { 
-                    [Op.gte]: moment().startOf('day').unix(),
-                    [Op.lte]: moment().endOf('day').unix() 
+                jadwalPeriksa: {
+                    [Op.gte]: startOfDay,
+                    [Op.lte]: endOfDay
                 },
                 noAntrianAdmisi: { [Op.ne]: null },
             }
@@ -116,7 +126,7 @@ export default class RawatJalanRepository {
                 ]
             },
             include: rawatJalanInclude,
-            attributes: ["uuid", "no_rm", "faskes_uuid", "no_reg", "payment_method", "maternity", "note", "complaint", "practitioner_uuid", "jadwal_dokter_uuid", "lokasi_uuid", "no_pelayanan", "no_antrian_admisi", "no_antrian_poli", "kode_booking", "no_antrian_farmasi", "status_rj", "tanggal_daftar", "tanggal_checkin", "jadwal_periksa", "tanggal_periksa","platform"],
+            attributes: ["uuid", "no_rm", "faskes_uuid", "no_reg", "payment_method", "maternity", "note", "complaint", "practitioner_uuid", "jadwal_dokter_uuid", "lokasi_uuid", "no_pelayanan", "no_antrian_admisi", "no_antrian_poli", "kode_booking", "no_antrian_farmasi", "status_rj", "tanggal_daftar", "tanggal_checkin", "jadwal_periksa", "tanggal_periksa", "discharge_date", "platform", "rekam_medis_uuid",],
             });
 
             if (!result) throw new NotfoundException("Data tidak ditemukan");
@@ -220,16 +230,14 @@ export default class RawatJalanRepository {
             //* Buat data Pemanggilan antrian
             await AntrianCallRepository.createAntrianCall(data, patient, regist);
 
-            if (data.paymentMethod === 'ASURANSI') {
-                await InsuranceAdmissionRepository.AsuransiPelayanan({
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: regist.noReg,
-                    admissionType: 1,
-                }, t);
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: regist.noReg,
+                admissionType: 1
+            }, t);
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: regist.tanggalDaftar,
@@ -272,7 +280,7 @@ export default class RawatJalanRepository {
                 lokasiUuid: jadwalDokter.lokasiUuid,
                 complaint: data.complaint,
                 platform: "APM",
-                paymentMethod: 1,
+                paymentMethod: data.paymentMethod === 'TUNAI' ? 1 : 2,
                 tanggalDaftar: moment().unix(),
                 tanggalCheckin: moment().unix(),
                 statusRj: 2,
@@ -313,33 +321,38 @@ export default class RawatJalanRepository {
             if (!patient) throw new Error("Failed to create patient");
             data = convertSnakeToCamel(data);
 
-            const checkPatient = await PatientModel.findOne({
+            const patients = await PatientModel.findAll({
                 where: {
                     faskesUuid,
                     noIdentity: data.patientData.no_identity,
                     isNewBorn: { [Op.is]: false },
                 },
+                    attributes: ['uuid'],
             });
 
-            console.log("Check Patient:", checkPatient);
+            console.log("existing patients:", patients); 
 
-            if (checkPatient) {
-                const bookingExist = await RawatJalanModel.findOne({
-                    where: {
-                        faskesUuid,
-                        patientUuid: checkPatient.dataValues.uuid,
-                        statusRj: { [Op.ne]: 0 },
-                        jadwalDokterUuid: data.jadwalDokterUuid,
-                        jadwalPeriksa: data.jadwalPeriksa,
-                    },
-                    attributes: ["uuid", "jadwal_periksa"],
-                });
+            const patientUuids = patients.map(p => p.uuid);
 
-                if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
-                    throw new DuplicateException("Jadwal periksa sudah terdaftar");
-                }
+            const bookingExist = await RawatJalanModel.findOne({
+                where: {
+                    faskesUuid,
+                    patientUuid: { [Op.in]: patientUuids },
+                    statusRj: { [Op.ne]: 0 },
+                    jadwalDokterUuid: data.jadwalDokterUuid,
+                    jadwalPeriksa: data.jadwalPeriksa,
+                },
+                attributes: ["uuid", "jadwal_periksa"],
+            });
+
+            console.log("bookingExist:", bookingExist);
+
+            if (bookingExist && dayjs.unix(bookingExist.dataValues.jadwal_periksa).format("YYYY-MM-DD") == dayjs.unix(data.jadwalPeriksa).format("YYYY-MM-DD")) {
+                throw new DuplicateException("Jadwal periksa sudah terdaftar");
             }
 
+            // throw new Error("debug");
+            
             //* GET JADWAL DOKTER DARI ANTRIAN
             const jadwalDokter = await JadwalDokterRepository.findJadwalDokterUuidMobile(faskesUuid, data.jadwalDokterUuid);
 
@@ -577,19 +590,14 @@ export default class RawatJalanRepository {
             
             const updatedRegist = await existingRegist.update(dataRJ, { transaction: t });
 
-            if (data.paymentMethod === "ASURANSI") {
-                await InsuranceAdmissionRepository.AsuransiPelayanan(
-                {
-                    patientUuid: patient.uuid,
-                    penjaminUuid: data.insurance.penjamin_uuid,
-                    accountNumber: data.insurance.account_number,
-                    classEntitle: data.insurance.class_entitle,
-                    noReg: updatedRegist.noReg,
-                    admissionType: 1,
-                },
-                t
-                );
-            }
+            //* Create Akun penjamin (TUNAI / ASURANSI)
+            await InsuranceAdmissionService.createInsuranceAdmission({
+                paymentMethod: data.paymentMethod,
+                insuranceData: data.insurance, 
+                patientUuid: patient.uuid,
+                noReg: updatedRegist.noReg,
+                admissionType: 1
+            }, t);
 
             eventEmitter.emit(LOG_PELAYANAN_CHANNEL, {
                 tgl_registrasi: updatedRegist.tanggalDaftar,

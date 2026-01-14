@@ -25,6 +25,11 @@ export default class RawatInapService{
         return result;
     }
 
+    static async registSpriPatient(data){
+        const result = await RawatInapRepository.registSpriPatient(data);
+        if (!result) throw new Error("Failed to create rawat inap");
+        return result;
+    }
 
     static async update(uuid, data){
         const user = Context.get(CTX_AUTHOR);

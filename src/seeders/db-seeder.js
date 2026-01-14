@@ -1,4 +1,4 @@
-import sequelizeInstance from "../configurations/sequelize-instance.js";
+import sequelizeInstance from "@adameds/model-sdk/instance";
 import FaskesSeeder from "./faskes-seeder.js";
 import InsuranceAccountSeeder from "./insurance-account-seeder.js";
 import RoomsSeeder from "./rooms-seeder.js";
